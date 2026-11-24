@@ -1,0 +1,304 @@
+Selected command output, 2026-11-24 UTC. Names, ASNs and documentation
+prefixes are from the disposable test. No kubeconfig, credentials, full
+Fabricator export or full switch configuration is included.
+
+INSTALLED CRD SCHEMA (queried before constructing test.yaml; selected fields
+from the recursive output, with nested ACL/prefix-limit details omitted)
+$ kubectl explain external.spec --recursive
+GROUP:      vpc.githedgehog.com
+KIND:       External
+VERSION:    v1beta1
+FIELD: spec <Object>
+FIELDS:
+  inboundCommunity  <string>
+  inboundPrefixes   <map[string]Object>
+    maxPrefixLen     <integer>
+    minPrefixLen     <integer>
+  ipv4Namespace     <string>
+  localASN          <integer>
+  outboundCommunity <string>
+  static            <Object>
+    prefixes        <[]string>
+  topology          <Object>
+    domain          <string>
+    fabric          <string>
+
+$ kubectl explain externalattachment.spec --recursive
+GROUP:      vpc.githedgehog.com
+KIND:       ExternalAttachment
+VERSION:    v1beta1
+FIELD: spec <Object>
+FIELDS:
+  bfd               <Object>
+    minRX           <integer>
+    minTX           <integer>
+    multiplier      <integer>
+    passive         <boolean>
+  connection        <string>
+  external          <string>
+  inboundACL        <Object>
+  neighbor          <Object> -required-
+    asn             <integer>
+    ip              <string>
+    prefixLimit     <Object>
+  static            <Object>
+  switch            <Object> -required-
+    ip              <string>
+    vlan            <integer>
+  topology          <Object>
+    fabric          <string>
+
+$ kubectl explain externalattachment.spec.switch.ip
+Leave it and neighbor.ip empty for a BGP unnumbered session over IPv6
+link-local addresses
+
+BEFORE-STATE
+$ kubectl get connections,externals,externalattachments,externalpeerings,vpcs,vpcattachments -A
+connection.wiring.githedgehog.com/leaf-01--external     external
+connection.wiring.githedgehog.com/server-01--unbundled--leaf-01  unbundled
+connection.wiring.githedgehog.com/spine-01--fabric--leaf-01      fabric
+external.vpc.githedgehog.com/ext-bgp-01                default
+externalattachment.vpc.githedgehog.com/leaf-01--ext-bgp-01  ext-bgp-01 leaf-01--external
+# No ExternalPeering, VPC or VPCAttachment returned.
+$ ip -s link show dev enp2s1  # on virt-external, before test
+RX: bytes  packets  errors  dropped  missed   mcast
+         0       0       0        0       0       0
+TX: bytes  packets  errors  dropped carrier collsns
+      5872      91       0        0       0       0
+$ ip -s link show dev Ethernet0  # on leaf, generated scaffold control traffic only
+RX: bytes  packets  errors  dropped missed  mcast
+    13333     194       0        2      0       0
+TX: bytes  packets  errors  dropped carrier collsns
+     8829      50       0        0       0       0
+$ vtysh -c 'show bgp vrf ext-bgp-01 summary'  # generated numbered scaffold
+100.1.10.1      4 4200006632         0         0        0    0    0    never      Connect        0 N/A
+
+VERSIONS
+$ hhfab versions  # selected version values
+Hedgehog Fabricator v0.51.5; Fabric v0.144.1; sonic-bcm-vs v4.5.2
+$ show version  # leaf SONiC
+SONiC Software Version: SONiC-OS-4.5.2-Enterprise_Base
+Platform: x86_64-kvm_x86_64-r0
+ASIC: vs
+$ docker exec bgp vtysh -c 'show version'  # leaf
+FRRouting 8.2.2 (leaf-01).
+$ docker exec frr vtysh -c 'show version'  # external VM
+FRRouting 10.3_git (virt-external) on Linux(6.12.114-flatcar).
+$ docker exec hostbgp vtysh -c 'show version'  # server
+FRRouting 10.5.1_git (server-01) on Linux(6.12.114-flatcar).
+
+BROADCOM SONIC-CLI, leaf-01 (not Edgecore external-router CLI)
+$ sonic-cli -c 'show running-configuration interface Ethernet0'
+interface Ethernet0
+ description "External leaf-01--ext-test"
+ mtu 9100
+ speed 25000
+ unreliable-los auto
+ no shutdown
+ ip vrf forwarding VrfEext-test
+ ipv6 enable
+ ip access-group ext-inbound--leaf-01--ext-test in
+ ip access-group ipns-egress--bgp-lab out
+
+$ sonic-cli -c 'show running-configuration bgp'  # relevant VRF excerpt
+router bgp 64087.1000 vrf VrfEext-test
+ router-id 172.30.8.1
+ log-neighbor-changes
+ as-notation asdot
+ timers 60 180
+ address-family ipv4 unicast
+  maximum-paths 16
+  maximum-paths ibgp 1
+  import vrf route-map ext-import--ext-test
+ address-family l2vpn evpn
+  advertise ipv4 unicast route-map ext-inbound--ext-test
+ neighbor interface Ethernet0
+  description "External attach leaf-01--ext-test"
+  remote-as 64513
+  capability extended-nexthop
+  address-family ipv4 unicast
+   activate
+   route-map ext-inbound--ext-test in
+   route-map ext-outbound--ext-test out
+
+$ sonic-cli -c 'show running-configuration route-map ext-inbound--ext-test'
+route-map ext-inbound--ext-test deny 5
+ match as-path fabric-gw-aspath
+route-map ext-inbound--ext-test deny 10
+ match ip address prefix-list ipns-subnets--bgp-lab
+route-map ext-inbound--ext-test permit 15
+ match ip address prefix-list ext-inbound--ext-test
+ match community ext-inbound--ext-test
+ set community 50000:0 64513:100
+ set local-preference 150
+
+$ sonic-cli -c 'show running-configuration route-map ext-outbound--ext-test'
+route-map ext-outbound--ext-test permit 10
+ match ip address prefix-list ipns-subnets--bgp-lab
+ set community 64512:200
+route-map ext-outbound--ext-test permit 20
+ match community all-gw-prios
+ set community 64512:200
+
+$ sonic-cli -c 'show running-configuration route-map ext-import--ext-test'
+route-map ext-import--ext-test permit 10
+ match ip address prefix-list ext-import--ext-test
+$ sonic-cli -c 'show running-configuration ip prefix-list ext-inbound--ext-test'
+ip prefix-list ext-inbound--ext-test seq 10 permit 198.51.100.0/24
+$ sonic-cli -c 'show running-configuration ip prefix-list ext-import--ext-test'
+ip prefix-list ext-import--ext-test seq 101 permit 203.0.113.0/24 le 32
+$ sonic-cli -c 'show running-configuration ip prefix-list ipns-subnets--bgp-lab'
+ip prefix-list ipns-subnets--bgp-lab seq 1 permit 203.0.113.0/24 le 32
+$ sonic-cli -c 'show running-configuration bgp community-list ext-inbound--ext-test'
+bgp community-list standard ext-inbound--ext-test permit 64513:100
+
+SONIC CONFIG_DB, leaf-01 (structured representation, not CLI syntax)
+$ sonic-db-cli CONFIG_DB HGETALL 'INTERFACE|Ethernet0'
+vrf_name
+VrfEext-test
+ipv6_use_link_local_only
+enable
+$ sonic-db-cli CONFIG_DB HGETALL 'BGP_GLOBALS|VrfEext-test'  # selected fields
+local_asn
+4200006632
+keepalive
+60
+holdtime
+180
+ebgp_requires_policy
+false
+$ sonic-db-cli CONFIG_DB HGETALL 'BGP_NEIGHBOR|VrfEext-test|Ethernet0'
+capability_ext_nexthop
+true
+name
+External attach leaf-01--ext-test
+admin_status
+true
+asn
+64513
+$ sonic-db-cli CONFIG_DB HGETALL 'BGP_NEIGHBOR_AF|VrfEext-test|Ethernet0|ipv4_unicast'
+admin_status
+true
+route_map_out@
+ext-outbound--ext-test
+route_map_in@
+ext-inbound--ext-test
+$ ip -6 addr show dev Ethernet0 scope link
+inet6 fe80::e20:12ff:feff:5/64 scope link flags 4000
+
+LEAF FRR (docker exec bgp vtysh; excerpt)
+$ show running-config
+router bgp 4200006632 vrf VrfEext-test
+ bgp router-id 172.30.8.1
+ no bgp ebgp-requires-policy
+ no bgp default ipv4-unicast
+ neighbor Ethernet0 interface remote-as 64513
+ address-family ipv4 unicast
+  neighbor Ethernet0 activate
+  neighbor Ethernet0 route-map ext-inbound--ext-test in
+  neighbor Ethernet0 route-map ext-outbound--ext-test out
+  import vrf route-map ext-import--ext-test
+ exit-address-family
+exit
+$ show bgp vrf VrfEext-test neighbors Ethernet0  # selected lines
+BGP state = Established
+Extended nexthop: advertised and received
+Nexthop global: fe80::e20:12ff:feff:5
+Nexthop intf: Ethernet0
+
+EXTERNAL-PEER FRR 10.3 (docker exec frr vtysh; excerpt)
+$ show running-config
+ip prefix-list TEST-OUT seq 10 permit 198.51.100.0/24
+ip prefix-list TEST-IN seq 10 permit 203.0.113.10/32
+bgp community-list standard TEST-IN-COMM seq 10 permit 64512:200
+route-map TEST-OUT permit 10
+ match ip address prefix-list TEST-OUT
+ set community 64513:100
+route-map TEST-IN permit 10
+ match community TEST-IN-COMM
+ match ip address prefix-list TEST-IN
+router bgp 64513 vrf ext-bgp-01
+ bgp router-id 198.51.100.1
+ no bgp ebgp-requires-policy
+ neighbor enp2s1 interface remote-as 4200006632
+ address-family ipv4 unicast
+  network 198.51.100.0/24
+  neighbor enp2s1 route-map TEST-IN in
+  neighbor enp2s1 route-map TEST-OUT out
+ exit-address-family
+exit
+$ show bgp vrf ext-bgp-01 neighbors enp2s1  # selected lines
+BGP neighbor on enp2s1: fe80::e20:12ff:feff:5, remote AS 4200006632, local AS 64513, external link
+BGP state = Established
+Extended nexthop: advertised and received
+Local host: fe80::e20:12ff:fefe:101, Local port: 179
+
+ESTABLISHED AND FIB
+$ show bgp vrf ext-bgp-01 summary  # external peer
+Neighbor        V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt Desc
+enp2s1          4 4200006632         4         8        1    0    0 00:00:39            0        1 N/A
+$ show bgp vrf VrfEext-test ipv4 unicast 198.51.100.0/24  # leaf
+BGP routing table entry for 198.51.100.0/24, version 1
+Paths: (1 available, best #1, vrf VrfEext-test)
+  64513
+    fe80::e20:12ff:fefe:101 from Ethernet0 (198.51.100.1)
+      Origin IGP, metric 0, localpref 150, valid, external, best
+      Community: 50000:0 64513:100
+$ show ip route vrf VrfEext-test 198.51.100.0/24  # leaf FRR
+Routing entry for 198.51.100.0/24
+  Known via "bgp", distance 20, metric 0, vrf VrfEext-test, best
+  * fe80::e20:12ff:fefe:101, via Ethernet0, weight 1
+$ ip -4 route show vrf VrfEext-test  # leaf Linux FIB
+198.51.100.0/24 nhid 55 via inet6 fe80::e20:12ff:fefe:101 dev Ethernet0 proto bgp metric 20
+$ show bgp vrf ext-bgp-01 ipv4 unicast 203.0.113.10/32  # external peer
+BGP routing table entry for 203.0.113.10/32, version 2
+Paths: (1 available, best #1, vrf ext-bgp-01)
+  4200006632 64514
+    fe80::e20:12ff:feff:5 from enp2s1 (172.30.8.1)
+      Community: 64512:200
+$ ip -4 route show vrf ext-bgp-01 203.0.113.10/32  # external Linux FIB
+203.0.113.10 nhid 39 via inet6 fe80::e20:12ff:feff:5 dev enp2s1 proto bgp metric 20
+$ show running-config  # server host-bgp FRR excerpt
+router bgp 64514
+ neighbor enp2s1 interface remote-as external
+ address-family ipv4 unicast
+  network 203.0.113.10/32
+  neighbor enp2s1 route-map vip-lab out
+ exit-address-family
+exit
+$ ip -4 route show 198.51.100.0/24  # server FIB
+198.51.100.0/24 nhid 13 via inet6 fe80::e20:12ff:feff:5 dev enp2s1 proto bgp metric 20
+
+TRAFFIC
+$ ip vrf exec ext-bgp-01 ping -n -c 3 -W 2 -I 198.51.100.1 203.0.113.10
+3 packets transmitted, 3 received, 0% packet loss, time 2003ms
+rtt min/avg/max/mdev = 2.960/3.574/4.702/0.798 ms
+$ ping -n -c 3 -W 2 -I 203.0.113.10 198.51.100.1  # server
+3 packets transmitted, 3 received, 0% packet loss, time 2003ms
+rtt min/avg/max/mdev = 3.233/5.149/7.370/1.702 ms
+
+WITHDRAWAL
+$ ip address delete 198.51.100.1/24 dev test198  # external peer
+$ show bgp vrf ext-bgp-01 ipv4 unicast 198.51.100.0/24  # external FRR
+Paths: (1 available, no best path)
+0.0.0.0 (inaccessible, import-check enabled) from 0.0.0.0 (198.51.100.1)
+Origin IGP, metric 0, weight 32768, invalid, sourced, local, multipath
+$ show bgp vrf VrfEext-test ipv4 unicast 198.51.100.0/24  # leaf FRR
+% Network not in table
+$ ip -4 route show vrf VrfEext-test 198.51.100.0/24  # leaf FIB
+# No output.
+$ show bgp ipv4 unicast 198.51.100.0/24  # server host-bgp FRR
+% Network not in table
+$ ip -4 route show 198.51.100.0/24  # server FIB
+# No output.
+$ show bgp vrf ext-bgp-01 summary  # external peer after withdrawal
+enp2s1          4 4200006632        11        15        3    0    0 00:06:24            1        0 N/A
+
+CLEANUP CENSUS
+$ kubectl get ipv4namespaces,connections,externals,externalattachments,vpcs,vpcattachments,externalpeerings -A
+ipv4namespace.vpc.githedgehog.com/default          ["10.0.0.0/16"]
+connection.wiring.githedgehog.com/server-01--unbundled--leaf-01  unbundled
+connection.wiring.githedgehog.com/spine-01--fabric--leaf-01      fabric
+# No test External, attachment, peering, VPC, VPC attachment, Connection or namespace remains.
+$ ps -eo args | rg 'qemu-system-x86_64 -name (control-1|leaf-01|spine-01|virt-external|server-01)' | wc -l
+0

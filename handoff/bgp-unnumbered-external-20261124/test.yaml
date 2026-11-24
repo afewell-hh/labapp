@@ -1,0 +1,40 @@
+apiVersion: vpc.githedgehog.com/v1beta1
+kind: IPv4Namespace
+metadata:
+  name: bgp-lab
+spec:
+  subnets:
+    - 203.0.113.0/24
+---
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: Connection
+metadata:
+  name: leaf-01--ext-test
+spec:
+  external:
+    link:
+      switch:
+        port: leaf-01/E1/1
+---
+apiVersion: vpc.githedgehog.com/v1beta1
+kind: External
+metadata:
+  name: ext-test
+spec:
+  ipv4Namespace: bgp-lab
+  inboundCommunity: "64513:100"
+  outboundCommunity: "64512:200"
+  inboundPrefixes:
+    198.51.100.0/24: {}
+---
+apiVersion: vpc.githedgehog.com/v1beta1
+kind: ExternalAttachment
+metadata:
+  name: leaf-01--ext-test
+spec:
+  connection: leaf-01--ext-test
+  external: ext-test
+  switch:
+    vlan: 0
+  neighbor:
+    asn: 64513

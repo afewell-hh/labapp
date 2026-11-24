@@ -1,0 +1,34 @@
+apiVersion: vpc.githedgehog.com/v1beta1
+kind: VPC
+metadata:
+  name: vip-lab
+spec:
+  ipv4Namespace: bgp-lab
+  vlanNamespace: default
+  subnets:
+    vip:
+      subnet: 203.0.113.0/24
+      hostBGP: true
+---
+apiVersion: vpc.githedgehog.com/v1beta1
+kind: VPCAttachment
+metadata:
+  name: server-01--vip-lab
+spec:
+  connection: server-01--unbundled--leaf-01
+  subnet: vip-lab/vip
+---
+apiVersion: vpc.githedgehog.com/v1beta1
+kind: ExternalPeering
+metadata:
+  name: vip-lab--ext-test
+spec:
+  permit:
+    vpc:
+      name: vip-lab
+      subnets:
+        - vip
+    external:
+      name: ext-test
+      prefixes:
+        - prefix: 198.51.100.0/24
