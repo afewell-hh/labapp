@@ -29,11 +29,13 @@ jobs:
           version=$(/usr/bin/ansible-playbook --version)
           [[ "$version" == *'ansible-playbook [core 2.16.3]'* ]]
           printf '%s\n' "$version"
-      - name: Parse the selected R0 Ansible playbook and roles
+      - name: Parse the selected R0 and R1 Ansible playbooks and roles
         run: |
-          /usr/bin/ansible-playbook --syntax-check -i 'localhost,' -c local \
-            -e "release_file=$PWD/build/releases/r0.yaml" \
-            build/ansible/image.yml
+          for release in r0 r1; do
+            /usr/bin/ansible-playbook --syntax-check -i 'localhost,' -c local \
+              -e "release_file=$PWD/build/releases/$release.yaml" \
+              build/ansible/image.yml
+          done
           /usr/bin/ansible-playbook --syntax-check -i 'localhost,' -c local \
             build/ansible/finalize-tools.yml
       - name: Install checksum-pinned Packer 1.16.2
@@ -72,7 +74,9 @@ jobs:
           build_id = "ci-static"
           ghcr_config_file = "$static_dir/dummy-config.json"
           EOF
-          packer validate -var-file="$static_dir/static.pkrvars.hcl" -var release=r0 .
+          for release in r0 r1; do
+            packer validate -var-file="$static_dir/static.pkrvars.hcl" -var "release=$release" .
+          done
 
   pinned-api-fixture:
     name: Pinned public API serializer and typed-default comparison
