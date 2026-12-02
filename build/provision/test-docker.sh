@@ -169,7 +169,7 @@ prepare() {
   # errexit is inactive inside an if-tested function, so every step reports explicitly.
   apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 update || return 1
   DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 \
-    install -y --no-install-recommends python3=3.12.3-0ubuntu2.1 python3.12=3.12.3-1ubuntu0.17 \
+    install -y --no-install-recommends python3=3.12.3-0ubuntu2.1 python3.12 \
     ca-certificates=20240203 curl || return 1
   rm -rf /var/lib/apt/lists/* || return 1
 }

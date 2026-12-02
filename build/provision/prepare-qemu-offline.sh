@@ -65,7 +65,7 @@ id="$(timeout --kill-after=3s 15s docker create --name "$name" --label "$label" 
   timeout --kill-after=3s 420s bash -ceu '
     apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 update
     DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 \
-      install -y --no-install-recommends python3=3.12.3-0ubuntu2.1 python3.12=3.12.3-1ubuntu0.17 ca-certificates=20240203
+      install -y --no-install-recommends python3=3.12.3-0ubuntu2.1 python3.12 ca-certificates=20240203
     exec python3 /suite/qemu_acquire.py
   ')"
 [[ "$id" =~ ^[a-f0-9]{64}$ && "$(owned)" == "$id" ]]

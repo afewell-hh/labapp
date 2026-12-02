@@ -81,7 +81,7 @@ prep_id="$(timeout --kill-after=3s 15s docker create --name "$prep" --label "$ru
   "$base" timeout --kill-after=3s 210s bash -ceu '
     apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 update
     DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 \
-      install -y --no-install-recommends python3=3.12.3-0ubuntu2.1 python3.12=3.12.3-1ubuntu0.17 python3-yaml=6.0.1-2build2 libyaml-0-2=0.2.5-1build1
+      install -y --no-install-recommends python3=3.12.3-0ubuntu2.1 python3.12 python3-yaml=6.0.1-2build2 libyaml-0-2=0.2.5-1build1
     rm -rf /var/lib/apt/lists/*
     mkdir /suite
     dpkg-query -W

@@ -193,9 +193,9 @@ links, extra members and size/checksum mismatches fail before execution.
 Preparation reuses Ubuntu 24.04 amd64 base digest
 `ubuntu@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac`
 (amd64 image ID `sha256:6277ab668b2ad3c3ab851d370faa1690d324b30db29d342527f61fed28f20f36`).
-It installs distribution `python3=3.12.3-0ubuntu2.1`,
-`python3.12=3.12.3-1ubuntu0.17`, `python3-yaml=6.0.1-2build2`, and
-`libyaml-0-2=0.2.5-1build1`, without a version fallback. Complete resolved dpkg
+It installs distribution `python3=3.12.3-0ubuntu2.1`, the current Ubuntu
+`python3.12` security update, `python3-yaml=6.0.1-2build2`, and
+`libyaml-0-2=0.2.5-1build1`. Complete resolved dpkg
 versions and base/prepared image IDs are printed before CLI execution; transitive
 apt dependencies are recorded, not a complete snapshot lock. Apt repository
 availability remains a preparation dependency. Base coreutils is 9.4-3ubuntu6.3.
@@ -1395,7 +1395,8 @@ The Docker proof installs Python/CA prerequisites in two fresh pinned Ubuntu
 containers, then runs the unchanged QEMU module twice in each and checks actual
 signature/unavailable-pin/hold/drift refusal and unchanged APT configuration. Base manifest digest is
 `68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac`;
-Python pins are `3.12.3-0ubuntu2.1`/`3.12.3-1ubuntu0.17`, CA certificates
+The `python3` pin is `3.12.3-0ubuntu2.1`; `python3.12` follows the current
+Ubuntu security update. CA certificates are pinned to
 `20240203`. Bootstrap transitive inputs come from current official mirrors and
 are recorded in the full package receipt; this is not a fully locked base.
 Preparation has network access,1GiB/2CPU/128PID limits and a510second internal
@@ -1488,7 +1489,7 @@ Sources accessed 2026-10-27. Native installation remains unrun for this source.
 `test-docker.sh` is a test-only host launcher (Docker, `timeout`; no arguments or
 overrides) that creates exactly ONE fresh Ubuntu 24.04 amd64 container from the
 pinned `ubuntu@sha256:68ee...33ac` base. Inside it, fixture preparation installs
-`python3=3.12.3-0ubuntu2.1`, `python3.12=3.12.3-1ubuntu0.17` and
+`python3=3.12.3-0ubuntu2.1`, the current Ubuntu `python3.12` update and
 `ca-certificates=20240203` (the `test-qemu.sh` pins) plus **unpinned** `curl` and
 its libraries, so the fixture is only as reproducible as the archive; the driver
 `docker_container.py` records the resolved versions, the Python version, the
