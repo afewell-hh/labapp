@@ -8,7 +8,9 @@ private candidate. It does not promote an image family.
 Select a manifest with `-e release_file=/absolute/path/to/release.yaml`. The
 top-level `release` mapping supplies tool and chart identities, course revision,
 wiring and configuration. R0 uses official hhfab 0.43.1 / Fabric 0.96.2, with no
-agent override. Its wiring is read from the manifest's checksum-verified file;
+agent override. R1 selects official hhfab 0.43.2 / Fabric 0.96.4 on the same
+course topology with `-var release=r1` in Packer. Both manifests read their
+wiring from the checksum-verified file;
 only the declared IPv4 namespace ranges are applied to that topology.
 
 The image playbook provisions, in order:

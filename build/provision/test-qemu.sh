@@ -70,7 +70,7 @@ for lane in 1 2; do
     "$base" timeout --kill-after=3s 510s bash -ceu '
       apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 update
       DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=15 \
-        install -y --no-install-recommends python3=3.12.3-0ubuntu2.1 python3.12=3.12.3-1ubuntu0.17 ca-certificates=20240203
+        install -y --no-install-recommends python3=3.12.3-0ubuntu2.1 python3.12 ca-certificates=20240203
       python3 /suite/qemu_container.py install
     ')"
   [[ "$prep_id" =~ ^[a-f0-9]{64}$ ]]
