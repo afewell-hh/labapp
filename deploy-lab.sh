@@ -9,7 +9,7 @@ set -e
 PROJECT_ID="${1:?Error: Please provide your GCP project ID as the first argument}"
 ZONE="${2:-us-central1-a}"
 VM_NAME="hedgehog-lab"
-IMAGE_NAME="labapp-candidate-r0-20261119-nodesktop3"
+IMAGE_NAME="labapp-candidate-r1-20261203-r1patch2"
 IMAGE_PROJECT="teched-473722"
 
 echo "=== Hedgehog vAIDC Lab Deployment ==="

@@ -89,7 +89,7 @@ gcloud services enable compute.googleapis.com
 gcloud compute instances create hedgehog-lab \
   --zone=us-central1-a \
   --machine-type=n2-standard-32 \
-  --image=labapp-candidate-r0-20261119-nodesktop3 \
+  --image=labapp-candidate-r1-20261203-r1patch2 \
   --image-project=teched-473722 \
   --boot-disk-size=300GB \
   --boot-disk-type=pd-balanced \
