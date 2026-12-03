@@ -72,6 +72,12 @@ and success paths; the final Packer step also removes it before capture. An
 error-cleanup provisioner attempts removal after failure while SSH is available.
 Lost SSH is not evidence of scrubbing; failed provisioning never captures an image.
 The source stage and temporary Ansible wrapper are removed after success.
+Bootstrap runtime-masks Ubuntu's daily apt timers after cloud-init, waits for
+any already-running apt maintenance to finish, and then installs the pinned
+Ansible package. Seal removes the masks and verifies the timers remain enabled
+for the student's next boot. Both failure and success logs include bounded apt
+timer status, apt and unattended-upgrades history, and PID 1 re-execution lines.
+The report helper is removed before capture.
 
 The final SSH step stops installed Google guest agents without disabling them,
 cleans cloud-init identity/logs, and removes builder authorized keys and host SSH

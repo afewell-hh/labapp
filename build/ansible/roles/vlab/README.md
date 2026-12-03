@@ -61,6 +61,8 @@ API/native readiness inside one shared post-start timeout. Resume's post-start
 step only sets the bridge address, bounded at900seconds; strict switch checks
 cannot restart a working student's lab. Netfilter settings are applied by the
 unit but the bridge helper does not assert them during boot.
+Ansible queues the build service without holding one D-Bus start call for that
+whole period, then polls its state through short calls and requires `active`.
 These are maxima, not measured fit. Root's Packer100minute provisioning cap and
 120minute provider ceiling remain external hard limits, never renewed here.
 

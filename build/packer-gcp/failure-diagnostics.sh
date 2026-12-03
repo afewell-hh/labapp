@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Keep the failure report limited to service state and kernel OOM notices.
+# Keep the failure report to bounded service, apt and kernel evidence.
 # This runs only before Packer disposes an unsuccessful builder.
 set +e
 echo 'LABAPP_FAILURE_DIAGNOSTIC_BEGIN'
@@ -15,6 +15,9 @@ for unit in labapp-vlab-build.service ssh.service; do
     --property=ActiveState,SubState,Result,ExecMainStatus,MainPID,NRestarts,ActiveEnterTimestamp,InactiveEnterTimestamp,ExecMainStartTimestamp \
     2>/dev/null
 done
+if [[ -r /usr/local/sbin/labapp-apt-build-report ]]; then
+  /usr/bin/timeout 45s /bin/bash /usr/local/sbin/labapp-apt-build-report
+fi
 echo 'LABAPP_MEMORY_MIB'
 /usr/bin/timeout 5s /usr/bin/free -m | /usr/bin/head -n 3
 echo 'LABAPP_KERNEL_OOM'

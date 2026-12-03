@@ -13,6 +13,19 @@
   ansible.builtin.include_role:
     name: tool_cache_cleanup
 
+- name: Restore the stock apt timers for student boots
+  ansible.builtin.command: systemctl unmask --runtime apt-daily.timer apt-daily-upgrade.timer
+  changed_when: true
+
+- name: Verify the apt timers remain enabled for student boots
+  ansible.builtin.command: "systemctl is-enabled {{ item }}"
+  loop:
+    - apt-daily.timer
+    - apt-daily-upgrade.timer
+  register: labapp_apt_timer_enabled
+  changed_when: false
+  failed_when: labapp_apt_timer_enabled.rc != 0 or labapp_apt_timer_enabled.stdout != 'enabled'
+
 - name: Remove build-only chart inputs and Ansible temporary data
   ansible.builtin.file:
     path: "{{ item }}"
