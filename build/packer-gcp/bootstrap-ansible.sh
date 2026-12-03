@@ -6,6 +6,8 @@ set -euo pipefail
 [[ $(id -u) == 0 ]]
 [[ ${ANSIBLE_CORE_PACKAGE_VERSION:?exact ansible-core package version required} =~ ^[0-9][A-Za-z0-9.+:~-]+$ ]]
 [[ $(findmnt -n -o FSTYPE --target /run) == tmpfs ]]
+install -o root -g root -m 0700 /tmp/labapp-apt-build-report.sh /usr/local/sbin/labapp-apt-build-report
+rm -- /tmp/labapp-apt-build-report.sh
 
 export DEBIAN_FRONTEND=noninteractive
 cloud-init status --wait
