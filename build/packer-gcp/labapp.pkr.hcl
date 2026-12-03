@@ -179,6 +179,6 @@ build {
   error-cleanup-provisioner "shell" {
     script          = "${path.root}/failure-diagnostics.sh"
     execute_command = "sudo -n /bin/bash '{{ .Path }}'"
-    timeout         = "1m"
+    timeout         = "2m"
   }
 }
