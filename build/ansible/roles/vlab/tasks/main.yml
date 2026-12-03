@@ -196,4 +196,27 @@
     daemon_reload: true
     enabled: false
     state: started
+    no_block: true
+  when: vlab_start_build | default(true) | bool
+
+- name: Let the queued build service enter start-post
+  ansible.builtin.pause:
+    seconds: 5
+  when: vlab_start_build | default(true) | bool
+
+- name: Wait for the controlled build service to complete start-post
+  ansible.builtin.command:
+    argv: [/usr/bin/systemctl, show, --value, -p, ActiveState, labapp-vlab-build.service]
+  register: vlab_build_state
+  changed_when: false
+  failed_when: false
+  until: vlab_build_state.stdout in ['active', 'failed', 'inactive']
+  retries: 540
+  delay: 10
+  when: vlab_start_build | default(true) | bool
+
+- name: Require the controlled build service to be active
+  ansible.builtin.assert:
+    that: vlab_build_state.stdout == 'active'
+    fail_msg: The controlled VLAB build service failed before readiness.
   when: vlab_start_build | default(true) | bool
