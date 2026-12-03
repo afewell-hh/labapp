@@ -5,6 +5,8 @@
 set -euo pipefail
 
 [[ $(id -u) == 0 ]]
+/bin/bash /tmp/labapp-apt-build-report.sh
+rm -f -- /tmp/labapp-apt-build-report.sh
 rm -rf -- /run/labapp-build-registry /opt/labapp/build-source
 rm -f -- /usr/local/sbin/labapp-build-ansible
 [[ ! -e /run/labapp-build-registry/config.json ]]

@@ -129,6 +129,11 @@ build {
   name    = "labapp"
   sources = ["source.googlecompute.labapp"]
 
+  provisioner "file" {
+    source      = "${path.root}/apt-build-report.sh"
+    destination = "/tmp/labapp-apt-build-report.sh"
+  }
+
   provisioner "shell" {
     script          = "${path.root}/bootstrap-ansible.sh"
     execute_command = "sudo -n /usr/bin/env {{ .Vars }} /bin/bash '{{ .Path }}'"

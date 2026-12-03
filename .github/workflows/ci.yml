@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Parse native builder shell steps
+        run: bash -n build/packer-gcp/{apt-build-report,bootstrap-ansible,failure-diagnostics,finish-build}.sh
       - name: Install the guest's exact Ansible core package
         shell: bash
         run: |
