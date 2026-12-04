@@ -1,6 +1,6 @@
 # Hedgehog Virtual AI Data Center (vAIDC) - Student Quick Start
 
-Get your lab environment running in under 5 minutes!
+Launch your lab VM in minutes, then wait for the fabric readiness check before exercises.
 
 ## Prerequisites
 
