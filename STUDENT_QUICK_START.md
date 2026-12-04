@@ -1,6 +1,11 @@
 # Hedgehog Virtual AI Data Center (vAIDC) - Student Quick Start
 
-Get your lab environment running in under 5 minutes!
+Launch your lab VM in minutes, then wait for the fabric readiness check before exercises.
+
+The accepted R1 student launch used the hh-learn Access command on
+`n1-standard-32` (Intel Haswell) in `us-west1-c`. The script and manual command
+below use `n2-standard-32` (Intel Cascade Lake) in `us-central1-a`; that
+deployment profile has not had the same R1 student launch check.
 
 ## Prerequisites
 
@@ -156,6 +161,10 @@ docker ps
 # Check Kubernetes pods
 kubectl get pods -A
 ```
+
+Wait for `hhfab vlab inspect` to pass before starting exercises. An early
+failure while the fabric starts can clear on a later check. Run the same check
+after `start-lab.sh` before resuming exercises.
 
 ---
 

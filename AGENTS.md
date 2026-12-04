@@ -12,12 +12,13 @@ Codex does not document an import mechanism, so this file uses plain links;
   exercises at hedgehog.cloud/learn and for demos. Students run the VM
   alongside course content in a separate terminal/window; it is not embedded
   in the LMS.
-- **Published image:** built with a partly automated (cloud-init,
-  `cloud-config.yaml`) and partly manual process documented in
-  [docs/runbooks/manual-image-build.md](docs/runbooks/manual-image-build.md).
-  A separate native GCP candidate-image recipe is in `build/packer-gcp/`,
-  `build/ansible/` and `build/releases/`. Candidate status and promotion gates
-  are in #588; adding this recipe does not publish an image.
+- **Student image:** R1 is built by the native Ansible/Packer recipe in
+  `build/packer-gcp/`, `build/ansible/` and `build/releases/` and is available
+  by explicit image name. R0 remains the public rollback. The older production
+  image still owns the GCP image family; Marketplace was not changed. Exact
+  image identities, acceptance limits and promotion status are in #588.
+  [The manual build runbook](docs/runbooks/manual-image-build.md) documents
+  the historical January image.
 - **Current priority:** efficient, reproducible, automated VM builds for
   multiple platforms, with GCP as the current production delivery. The lead
   selects tools based on source-backed research and measured fit, using a
@@ -29,8 +30,8 @@ Codex does not document an import mechanism, so this file uses plain links;
   is not the primary objective (decisions in #136 and #137).
 - **Longer-term:** an installer for fresh Ubuntu 24.04 VMs and ongoing course,
   GitOps and observability updates.
-- **Status and plans:** GitHub only. The current lead handoff is #518; R0 build
-  and course evidence is in #588. The historical #476 hub remains open and
+- **Status and plans:** GitHub only. The current lead handoff is #518; R0/R1
+  build and course evidence is in #588. The historical #476 hub remains open and
   forwards to #518; #145 is earlier context. Do not add plan or status files.
 - **Hedgehog docs:** https://docs.hedgehog.cloud/latest/vlab/overview/
 
@@ -38,7 +39,7 @@ Codex does not document an import mechanism, so this file uses plain links;
 
 A replacement lead starts with this file and
 [Lead takeover and crash recovery](docs/contributing/agent-workflow.md#lead-takeover-and-crash-recovery),
-then finds the current handoff #518 and R0 record #588 on GitHub. Current facts live
+then finds the current handoff #518 and release record #588 on GitHub. Current facts live
 there, not in the repo.
 
 ## Read before editing
