@@ -9,7 +9,7 @@ release:
     repository: https://github.com/afewell-hh/hh-learn
     revision: a072adcf70a375580379fcb4d22384be5ff63e65
     pathway: Network Like a Hyperscaler
-    acceptance: runnable steps in the approved pinned errata-backed copy as an ordinary student
+    acceptance: PENDING - this inherited R1 copy is not compatible with Hedgehog 26.05; see hh-learn issue 554
     acceptance_contract: https://github.com/afewell-hh/labapp/issues/588#issuecomment-6821190922
     gitops:
       application: hedgehog-config

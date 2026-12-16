@@ -41,6 +41,7 @@ class ReleaseR2(unittest.TestCase):
 
     def test_manifest_pins_26_05_release(self):
         self.assertEqual(self.r2["name"], "r2")
+        self.assertIn("PENDING", self.r2["course"]["acceptance"])
         self.assertEqual(self.r2["hedgehog"]["fabric_version"], "0.144.1")
         self.assertEqual(self.r2["hedgehog"]["version_overrides"], {})
         hhfab, = [a for a in self.r2["vendor_archives"] if a["name"] == "hhfab"]

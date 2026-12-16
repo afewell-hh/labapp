@@ -31,9 +31,9 @@ jobs:
           version=$(/usr/bin/ansible-playbook --version)
           [[ "$version" == *'ansible-playbook [core 2.16.3]'* ]]
           printf '%s\n' "$version"
-      - name: Parse the selected R0 and R1 Ansible playbooks and roles
+      - name: Parse the selected R0, R1 and R2 Ansible playbooks and roles
         run: |
-          for release in r0 r1; do
+          for release in r0 r1 r2; do
             /usr/bin/ansible-playbook --syntax-check -i 'localhost,' -c local \
               -e "release_file=$PWD/build/releases/$release.yaml" \
               build/ansible/image.yml
@@ -76,7 +76,7 @@ jobs:
           build_id = "ci-static"
           ghcr_config_file = "$static_dir/dummy-config.json"
           EOF
-          for release in r0 r1; do
+          for release in r0 r1 r2; do
             packer validate -var-file="$static_dir/static.pkrvars.hcl" -var "release=$release" .
           done
       - name: Candidate build entrypoint offline tests
@@ -84,6 +84,11 @@ jobs:
           test -f build/packer-gcp/test_build_candidate.py
           cd build/packer-gcp
           python3 -B -m unittest -v test_build_candidate
+      - name: R2 release and wiring source checks
+        run: |
+          test -f build/packer-gcp/test_release_r2.py
+          cd build/packer-gcp
+          python3 -B -m unittest -v test_release_r2
 
   pinned-api-fixture:
     name: Pinned public API serializer and typed-default comparison
