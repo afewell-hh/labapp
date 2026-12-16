@@ -120,11 +120,12 @@ only and no network access. Package preparation is separate; resource/time
 bounds and exact owned cleanup are documented in `build/provision/README.md`.
 Historical launch recipes are `gcp_vm_launch_command.txt`, not a runnable script.
 The native private-candidate path is `build/packer-gcp/` with guest configuration
-in `build/ansible/` and pins in `build/releases/`. Its Packer and Ansible checks
-and live image evidence are tracked in #588. The `native-r0-source` CI job
-checks Ansible syntax and Packer formatting and
-validation with dummy local inputs. It does not build a VM or establish that
-a candidate boots or passes the course.
+in `build/ansible/` and pins in `build/releases/`. Its local candidate runner
+wraps a pinned build with an independent VM and disk cleanup unit; its contract
+is in [the builder README](../../build/packer-gcp/README.md). The `native-r0-source`
+CI job checks Ansible syntax, Packer formatting and validation with dummy local
+inputs, plus offline runner failure paths. CI does not build a VM or establish
+that a candidate boots or passes the course. Live image evidence is tracked in #588.
 
 New lifecycle/controller code must add its actual offline test command to CI
 in the same PR that introduces it; shell checks alone cannot cover lifecycle
