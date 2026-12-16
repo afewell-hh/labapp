@@ -21,6 +21,18 @@ Guest Ansible defaults to Ubuntu's verified `ansible-core=2.16.3-0ubuntu2`;
 override `ansible_core_package_version` only with a reviewed exact package pin.
 These operational inputs must be retained with the release record.
 
+## R2 (Hedgehog 26.05) source candidate
+
+`build/releases/r2.yaml` is a private, unpromoted, source-only exploration: hhfab
+v0.51.4 and Fabric v0.144.1 with `build/provision/course-wiring-eslag.yaml`. R0/R1
+inputs and `course-wiring.yaml` are unchanged. It inherits R1's course revision and
+artifacts, which are **not** compatible with 26.05 (the course teaches MCLAG on
+leaf-01/02; 26.03 removed it). The wiring converts only that pair to ESLAG group
+`eslag-2` and adds the `Fabric/default` object the 26.05 schema requires. No image
+was built, and no course acceptance is claimed. Select it with `RELEASE=r2`; the
+recipe needs no other change. Offline checks: `python3 -B -m unittest test_release_r2`
+from this directory.
+
 ## One-command candidate build
 
 `build-candidate.sh` wraps the commands below for a release change. It does not

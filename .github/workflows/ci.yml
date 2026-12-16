@@ -31,9 +31,9 @@ jobs:
           version=$(/usr/bin/ansible-playbook --version)
           [[ "$version" == *'ansible-playbook [core 2.16.3]'* ]]
           printf '%s\n' "$version"
-      - name: Parse the selected R0 and R1 Ansible playbooks and roles
+      - name: Parse the selected R0, R1 and R2 Ansible playbooks and roles
         run: |
-          for release in r0 r1; do
+          for release in r0 r1 r2; do
             /usr/bin/ansible-playbook --syntax-check -i 'localhost,' -c local \
               -e "release_file=$PWD/build/releases/$release.yaml" \
               build/ansible/image.yml
@@ -76,7 +76,7 @@ jobs:
           build_id = "ci-static"
           ghcr_config_file = "$static_dir/dummy-config.json"
           EOF
-          for release in r0 r1; do
+          for release in r0 r1 r2; do
             packer validate -var-file="$static_dir/static.pkrvars.hcl" -var "release=$release" .
           done
       - name: Candidate build entrypoint offline tests
@@ -84,6 +84,25 @@ jobs:
           test -f build/packer-gcp/test_build_candidate.py
           cd build/packer-gcp
           python3 -B -m unittest -v test_build_candidate
+      - name: R2 release, wiring and pinned hhfab CLI checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f build/packer-gcp/test_release_r2.py
+          archive="$RUNNER_TEMP/hhfab-linux-amd64-v0.51.4.tar.gz"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+            --output "$archive" \
+            https://github.com/githedgehog/fabricator/releases/download/v0.51.4/hhfab-linux-amd64-v0.51.4.tar.gz
+          printf '%s  %s\n' \
+            67247349a21dba20921aabc60cb6c65ee729ea9feec07d5c4c2b86096d0d838c \
+            "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" hhfab-linux-amd64/hhfab
+          export LABAPP_HHFAB_R2_BIN="$RUNNER_TEMP/hhfab-linux-amd64/hhfab"
+          printf '%s  %s\n' \
+            5cf4cff58ae0cd509768b26424b0cf324faaa1bb226e6539b68d93bcb17bcd75 \
+            "$LABAPP_HHFAB_R2_BIN" | sha256sum --check
+          cd build/packer-gcp
+          python3 -B -m unittest -v test_release_r2
 
   pinned-api-fixture:
     name: Pinned public API serializer and typed-default comparison
