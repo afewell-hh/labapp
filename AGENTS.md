@@ -54,7 +54,8 @@ there, not in the repo.
 - `build/gcp/`: access bootstrap, fixed lifecycle runner and offline collector ([README](build/gcp/README.md))
 - `build/provision/`: Packer-ready modules and tests ([README](build/provision/README.md))
 - `build/packer-gcp/`, `build/ansible/`, `build/releases/`: native private GCP
-  candidate-image recipe and pinned guest configuration ([README](build/packer-gcp/README.md));
+  candidate-image recipe, local candidate runner and pinned guest configuration
+  ([README](build/packer-gcp/README.md));
   it has separate lifecycle ownership from `build/gcp/` and `build/packer-qemu/`
 - `build/packer-qemu/`: stock Packer/QEMU VM experiment with separately scoped VM execution;
   fixed non-VM Docker `probe`, `hcl-check` and `runtime-check` tasks require separately
