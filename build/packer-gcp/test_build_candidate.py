@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent / "build-candidate.sh"
@@ -59,6 +60,10 @@ for a in "$@"; do
 done
 [[ $(stat -c %a "$copy") == 600 ]] && cmp -s "$copy" "$FAKE_EXPECT_CONFIG" || exit 90
 echo "$copy" >"$FAKE_STATE/copy-path"
+if [[ ${FAKE_PACKER_MODE:-} == fail-before-create ]]; then
+  echo started >"$FAKE_STATE/build-started"
+  exit 7
+fi
 ts=$(date -d "@$(($(date +%s) + ${FAKE_TS_OFFSET:-0}))" -Iseconds)
 disk=${FAKE_DISK_ID:-d-111}
 echo "i-222|$ts|${FAKE_ZONE:-us-central1-a}" >"$FAKE_STATE/instances/$FAKE_VM"
@@ -302,6 +307,21 @@ class BuildCandidateTests(unittest.TestCase):
             self.assertIn(expected, rec)
         self.assert_copy_removed()
         self.assert_safe(out)
+
+    def test_late_insertion_after_packer_exit_still_gets_cleaned(self):
+        proc = self.run_script(FAKE_PACKER_MODE="fail-before-create")
+        self.assertEqual(proc.returncode, 7, proc.stderr)
+        self.assertTrue(self.unit_alive(), "unbound absence must leave owner armed")
+        stamp = datetime.now(timezone.utc).isoformat()
+        (self.state / "instances" / VM).write_text(f"i-late|{stamp}|us-central1-a")
+        (self.state / "disks" / VM).write_text(f"d-late|{stamp}|us-central1-a")
+        self.wait_until(lambda: not self.exists("instances", VM) and
+                        not self.exists("disks", VM), "late resources to be removed")
+        self.assert_owner_finished()
+        rec = self.record_text()
+        self.assertIn("bound_vm_id=i-late", rec)
+        self.assertIn("bound_disk_id=d-late", rec)
+        self.assert_safe(proc.stdout + proc.stderr)
 
     def test_cleanup_failure_is_reported_nonzero(self):
         proc = self.run_script(FAKE_PACKER_MODE="fail", FAKE_DELETE_FAIL="1")

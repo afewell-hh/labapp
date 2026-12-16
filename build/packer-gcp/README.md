@@ -35,7 +35,7 @@ What it does, in order, failing before any VM insertion when a step fails:
 
 1. Requires `HEAD` to equal the full `SOURCE_COMMIT`, a clean tree with no
    untracked or ignored files under `build/`, and `build/releases/RELEASE.yaml`.
-2. Requires the var file, GHCR config and record directory outside the source
+2. Requires absolute paths for the var file, GHCR config and record directory outside the source
    tree, the GHCR config to be a non-empty mode-0600 file you own, Packer 1.16.2,
    `gcloud`, `sudo`, `systemctl`, and `project_id`/`zone` as quoted strings in
    the var file. It also requires **noninteractive sudo** for
@@ -65,7 +65,9 @@ What it does, in order, failing before any VM insertion when a step fails:
    7500 s after arming. Each removes the registry copy, then deletes only the
    exact-named VM then disk with `gcloud compute instances|disks delete` and
    verifies absence. The runner disarms the unit only after verified cleanup;
-   otherwise the unit retries (5 attempts) after the runner is gone.
+   otherwise the unit retries (5 attempts) after the runner is gone. If Packer
+   exits before both resource IDs were observed, the unit stays armed through
+   the original deadline plus 10 minutes so a delayed insertion can be removed.
    `RuntimeMaxSec` (deadline + 1800 s) bounds the unit's own life.
 7. Binds identities. While the build runs the unit records each VM/disk's ID,
    creation time and zone on first sight. Deletion is **refused** (result

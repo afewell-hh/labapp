@@ -129,7 +129,19 @@ if [[ ${1:-} == --own ]]; then
     out=$(cleanup_resources 2>&1) || rc=$?
     record "owner_cleanup_status=$rc"
     record "owner_cleanup_detail=$(printf '%s' "$out" | tr '\n' ';')"
-    if ((rc == 0)); then record_bound; rm -rf -- "$run_dir"; exit 0; fi
+    if ((rc == 0)); then
+      # An insertion can become visible after Packer has exited. Absence is a
+      # terminal cleanup result only after both resource identities were seen,
+      # or after the original deadline's observation window has closed.
+      if [[ -s $run_dir/bound.instances && -s $run_dir/bound.disks ]] ||
+         (($(date +%s) >= win_end)); then
+        record_bound
+        rm -rf -- "$run_dir"
+        exit 0
+      fi
+      sleep "$retry"
+      continue
+    fi
     attempts=$((attempts + 1))
     ((attempts < 5)) || { record "owner_gave_up=yes"; exit 1; }
     sleep "$retry"
@@ -176,6 +188,7 @@ repo=$(cd "$(dirname "$self")/../.." && pwd -P)
 [[ -z $(git -C "$repo" ls-files -o -i --exclude-standard -- build) ]] || die "ignored files exist under build/"
 
 for p in "$var_file" "$ghcr_src" "$record_dir"; do
+  [[ $p == /* ]] || die "'$p' must be an absolute path"
   case $(realpath -m -- "$p")/ in "$repo"/*) die "'$p' must be outside the source tree" ;; esac
 done
 [[ -f $var_file && -r $var_file ]] || die "var file is not a readable file"
@@ -211,7 +224,7 @@ log=$record_dir/labapp-$release-$build_id.packer.log
 run_dir=$(mktemp -d "$run_root/labapp-run.XXXXXX")
 [[ -O $run_dir ]] || die "run directory $run_dir is not owned by you"
 install -m 0600 -- "$ghcr_src" "$run_dir/config.json"
-armed=0 interrupted=0 packer_pid='' unit=''
+armed=0 submitted=0 interrupted=0 packer_pid='' unit=''
 
 # shellcheck disable=SC2329 # invoked through trap
 on_exit() {
@@ -227,7 +240,10 @@ on_exit() {
     rm -f -- "$run_dir/config.json"
     # Disarm the owner only when cleanup was verified; otherwise it retries once
     # this runner is gone, using the bound IDs left in $run_dir.
-    if ((cr == 0)); then : >"$run_dir/disarm"; fi
+    if ((cr == 0)) && { ((submitted == 0)) ||
+      [[ -s $run_dir/bound.instances && -s $run_dir/bound.disks ]]; }; then
+      : >"$run_dir/disarm"
+    fi
     ((cr == 0 || rc != 0)) || rc=3
   else
     rm -rf -- "$run_dir"
@@ -300,6 +316,7 @@ record "cleanup_armed_before_packer=yes"
 record "watchdog_deadline_seconds=$deadline"
 
 set -m
+submitted=1
 timeout --signal=INT --kill-after=5m "$packer_timeout" packer build \
   -on-error=cleanup -parallel-builds=1 "${common[@]}" . \
   </dev/null > >(tee -a "$log") 2>&1 &
