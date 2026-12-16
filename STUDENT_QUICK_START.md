@@ -2,10 +2,8 @@
 
 Launch your lab VM in minutes, then wait for the fabric readiness check before exercises.
 
-The accepted R1 student launch used the hh-learn Access command on
-`n1-standard-32` (Intel Haswell) in `us-west1-c`. The script and manual command
-below use `n2-standard-32` (Intel Cascade Lake) in `us-central1-a`; that
-deployment profile has not had the same R1 student launch check.
+The script and manual command below use the accepted R1 student launch profile:
+`n1-standard-32` (Intel Haswell) in `us-central1-a`.
 
 ## Prerequisites
 
@@ -93,13 +91,13 @@ gcloud services enable compute.googleapis.com
 ```bash
 gcloud compute instances create hedgehog-lab \
   --zone=us-central1-a \
-  --machine-type=n2-standard-32 \
+  --machine-type=n1-standard-32 \
   --image=labapp-candidate-r1-20261203-r1patch2 \
   --image-project=teched-473722 \
   --boot-disk-size=300GB \
   --boot-disk-type=pd-balanced \
   --enable-nested-virtualization \
-  --min-cpu-platform="Intel Cascade Lake" \
+  --min-cpu-platform="Intel Haswell" \
   --tags=http-server,https-server
 ```
 
@@ -174,7 +172,7 @@ after `start-lab.sh` before resuming exercises.
 
 | Resource | Cost |
 |----------|------|
-| VM running (n2-standard-32) | ~$1.10/hour |
+| VM running (n1-standard-32) | ~$1.10/hour |
 | VM stopped (disk only) | ~$51/month |
 | VM deleted | $0 |
 
@@ -207,7 +205,7 @@ This removes:
 
 ### VM Won't Start
 - Ensure your project has billing enabled
-- Check you have sufficient quota for n2-standard-32 machines
+- Check you have sufficient quota for n1-standard-32 machines
 - Try a different zone: `./deploy-lab.sh YOUR_PROJECT_ID us-central1-a`
 
 ### Can't Access Services
