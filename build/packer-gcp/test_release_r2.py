@@ -6,6 +6,10 @@ prove that the pinned hhfab accepts the wiring, that an image builds, or course
 compatibility.
 """
 import hashlib
+import json
+import os
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -110,6 +114,46 @@ class ReleaseR2(unittest.TestCase):
         for obj in self.objs:
             if obj["kind"] in ("VLANNamespace", "IPv4Namespace"):
                 self.assertEqual(obj["spec"], old[(obj["kind"], obj["metadata"]["name"])])
+
+    def test_pinned_hhfab_accepts_rendered_input_and_wiring(self):
+        binary = os.environ.get("LABAPP_HHFAB_R2_BIN")
+        if not binary:
+            self.skipTest("Set LABAPP_HHFAB_R2_BIN to run pinned CLI validation")
+        self.assertEqual(subprocess.check_output([binary, "--version"], text=True).strip(),
+                         "hhfab version v0.51.4")
+        template = (ROOT / "build/ansible/roles/vlab/templates/fab-input.yaml.j2").read_text()
+        replacements = {
+            "{{ vlab_credentials.join_token | to_json }}": json.dumps("test-join-token"),
+            "{{ vlab_credentials.password_hash | to_json }}": json.dumps("$5$testsalt$test-only-hash"),
+            "{{ vlab_public_key | to_json }}": json.dumps(
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGZha2V0ZXN0a2V5b25seW5vdHZhbGlk test@example"),
+        }
+        for marker, value in replacements.items():
+            self.assertIn(marker, template)
+            template = template.replace(marker, value)
+        self.assertNotIn("{{", template)
+        rendered = objects(self.wiring)
+        for obj in rendered:
+            if obj["kind"] == "IPv4Namespace" and obj["metadata"]["name"] == "default":
+                obj["spec"]["subnets"] = self.r2["hedgehog"]["ipv4_ranges"]
+        with tempfile.TemporaryDirectory(prefix="labapp-r2-cli-") as root:
+            root = Path(root)
+            work = root / "work"
+            cache = root / "cache"
+            work.mkdir()
+            cache.mkdir()
+            config = root / "fab-input.yaml"
+            wiring = root / "wiring.yaml"
+            config.write_text(template)
+            wiring.write_text(yaml.safe_dump_all(rendered, sort_keys=False))
+            for args in (
+                ["init", "--workdir", str(work), "--cache-dir", str(cache),
+                 "--config", str(config), "--wiring", str(wiring)],
+                ["validate", "--workdir", str(work), "--cache-dir", str(cache),
+                 "--hydrate-mode", "if-not-present"],
+            ):
+                result = subprocess.run([binary, *args], text=True, capture_output=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout[-1000:] + result.stderr[-1000:])
 
 
 if __name__ == "__main__":

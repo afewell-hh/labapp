@@ -84,9 +84,23 @@ jobs:
           test -f build/packer-gcp/test_build_candidate.py
           cd build/packer-gcp
           python3 -B -m unittest -v test_build_candidate
-      - name: R2 release and wiring source checks
+      - name: R2 release, wiring and pinned hhfab CLI checks
+        shell: bash
         run: |
+          set -euo pipefail
           test -f build/packer-gcp/test_release_r2.py
+          archive="$RUNNER_TEMP/hhfab-linux-amd64-v0.51.4.tar.gz"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+            --output "$archive" \
+            https://github.com/githedgehog/fabricator/releases/download/v0.51.4/hhfab-linux-amd64-v0.51.4.tar.gz
+          printf '%s  %s\n' \
+            67247349a21dba20921aabc60cb6c65ee729ea9feec07d5c4c2b86096d0d838c \
+            "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" hhfab-linux-amd64/hhfab
+          export LABAPP_HHFAB_R2_BIN="$RUNNER_TEMP/hhfab-linux-amd64/hhfab"
+          printf '%s  %s\n' \
+            5cf4cff58ae0cd509768b26424b0cf324faaa1bb226e6539b68d93bcb17bcd75 \
+            "$LABAPP_HHFAB_R2_BIN" | sha256sum --check
           cd build/packer-gcp
           python3 -B -m unittest -v test_release_r2
 
