@@ -37,43 +37,76 @@ What it does, in order, failing before any VM insertion when a step fails:
    untracked or ignored files under `build/`, and `build/releases/RELEASE.yaml`.
 2. Requires the var file, GHCR config and record directory outside the source
    tree, the GHCR config to be a non-empty mode-0600 file you own, Packer 1.16.2,
-   `gcloud`, and `project_id`/`zone` as quoted strings in the var file. The
-   GHCR file's contents are never read by the script except to copy it, nor printed.
-3. Copies the GHCR config to a private temp directory and passes that copy as
-   `ghcr_config_file` (overriding the var file). Only this copy is removed on exit;
-   your original is untouched.
+   `gcloud`, `systemd-run`, `systemctl`, `loginctl`, and `project_id`/`zone` as
+   quoted strings in the var file. It also requires systemd **linger** for your
+   user (`loginctl enable-linger`, a caller prerequisite) so the cleanup unit
+   survives logout, and `XDG_RUNTIME_DIR` to be an owned tmpfs. The GHCR file's
+   contents are never read by the script except to copy it, nor printed.
+3. Copies the GHCR config into a private directory under `XDG_RUNTIME_DIR`
+   (tmpfs, never `/tmp`) and passes that copy as `ghcr_config_file` (overriding
+   the var file). Only this copy is removed, by the runner on exit or by the
+   cleanup unit if the runner vanishes; your original is untouched.
 4. Runs `packer init` and `packer validate`.
 5. Uses `gcloud compute ... list` to check that the VM and disk
    `labapp-build-RELEASE-BUILD_ID` and the image `labapp-candidate-RELEASE-BUILD_ID`
    do not exist anywhere in the project. A listing error (auth, permission,
    missing `gcloud`) is a failure, not a pass.
-6. Arms cleanup, then runs `packer build -on-error=cleanup -parallel-builds=1`
-   under `timeout --signal=INT --kill-after=5m 115m`. Cleanup is the exit trap
-   (any exit, INT, TERM or HUP; Packer gets a bounded grace to stop) plus a
-   detached watchdog that fires 7500 s after arming if the runner was killed
-   without running its trap. Both delete only the exact-named VM then disk with
-   `gcloud compute instances|disks delete` and verify absence. The watchdog is
-   stopped only when cleanup is verified. A name-collision between the checks and
-   Packer's insertion is not defended against; names include a fresh build ID.
-7. Writes `RECORD_DIR/labapp-RELEASE-BUILD_ID.record` (commit, project, zone, VM,
-   disk and image names, Packer exit, cleanup result, runner exit; no
-   credential content), plus the `.packer.log` and, if the watchdog fires,
-   `.watchdog.log`. An existing record means the build ID was used; pick a new one.
+6. Arms cleanup: starts a transient `systemd-run --user --service-type=exec` unit
+   `labapp-cleanup-RELEASE-BUILD_ID` (not a child of your login session) and
+   verifies it is active and signalled ready **before** Packer starts; failure to
+   arm stops the run. Then runs `packer build -on-error=cleanup -parallel-builds=1`
+   under `timeout --signal=INT --kill-after=5m 115m`. Cleanup owners:
+   the runner's exit trap (any exit, INT, TERM, HUP; Packer gets a bounded grace),
+   and the unit, which acts if the runner process disappears without disarming or
+   7500 s after arming. Each removes the registry copy, then deletes only the
+   exact-named VM then disk with `gcloud compute instances|disks delete` and
+   verifies absence. The runner disarms the unit only after verified cleanup;
+   otherwise the unit retries (5 attempts) after the runner is gone.
+7. Binds identities. While the build runs the unit records each VM/disk's ID,
+   creation time and zone on first sight. Deletion is **refused** (result
+   `REFUSED:<reason>`, exit 3 or Packer's code) if the same-named resource is in a
+   different zone, was created outside the run window (from just before the
+   preflight until deadline + 10 min), or has an ID different from the bound one.
+   On Packer success the candidate image's `sourceDiskId` must equal the bound disk
+   ID and its creation time fall in the window; a missing or mismatched identity
+   (including a disk never observed) is exit 4, never success.
+8. Writes `RECORD_DIR/labapp-RELEASE-BUILD_ID.record` (commit, project, zone, VM,
+   disk and image names, bound VM/disk IDs and creation times, image ID and source
+   disk ID, Packer exit, cleanup results, runner exit; no credential content), plus
+   the `.packer.log`. An existing record means the build ID was used; pick a new one.
 
-Exit status is Packer's (130 if interrupted); 3 if only cleanup failed; 2 for a
-failed precondition. It never deletes or modifies an image, never passes `-force`
-and never sets an image family. It never creates firewall rules, NAT, service
-accounts or IAM. The caller keeps responsibility for scoped builder/cleanup IAM
-(Compute list/delete on the exact VM and disk, which the runner uses through the
-caller's active `gcloud` auth), the IAP firewall rules and ADC. The env names
-`LABAPP_TEST_*` are for the offline tests only; do not set them for a real build.
+Exit status is Packer's (130 if interrupted); 4 if Packer succeeded but the image
+identity was not verified; 3 if only cleanup failed; 2 for a failed precondition.
+It never deletes or modifies an image, never passes `-force` and never sets an
+image family. It never creates firewall rules, NAT, service accounts or IAM. The
+caller keeps responsibility for scoped builder/cleanup IAM (Compute list, describe
+and delete on the exact VM and disk, used through the caller's active `gcloud`
+auth; the unit receives `PATH` and any set `CLOUDSDK_CONFIG`,
+`CLOUDSDK_ACTIVE_CONFIG_NAME`, `GOOGLE_APPLICATION_CREDENTIALS` by name from your
+environment), the IAP firewall rules and ADC.
 
-Offline tests (fake `gcloud`/`packer`, no cloud or credentials):
-`python3 -m unittest test_build_candidate` run from `build/packer-gcp`. They cover name collision, failed
-Packer exit, SIGTERM and Packer-deadline cleanup, a SIGKILLed runner covered by the
-watchdog, secret-copy removal and the protected-image guarantees. They do not prove
-IAM, IAP, real Packer behavior or an actual build; the first live proof is the next
-real release change.
+Known limits: a same-name resource created inside the run window by someone else
+between the preflight and Packer's insertion cannot be told from Packer's; the
+fresh build ID makes that unlikely. GCE delete cannot be conditioned on an ID, so
+a replacement between the identity check and the delete call remains a narrow
+race. A host reboot or `systemctl --user stop` of the unit removes the
+independent owner. IDs are bound by polling every 20 s, so a VM or disk that
+lives under that long is not bound (a failed identity result, not a deletion).
+
+`LABAPP_TEST_*` overrides are honored only when `LABAPP_OFFLINE_FIXTURE` names a
+directory containing the fake `gcloud`, `packer`, `systemd-run`, `systemctl` and
+`loginctl` that resolve first on `PATH`; with any real tool, or with `LABAPP_TEST_*`
+set and no fixture, the script exits 2 before doing anything.
+
+Offline tests (fake `gcloud`/`packer`/systemd tools, no cloud, credentials or
+real systemd; need a tmpfs `/dev/shm`): `python3 -B -m unittest test_build_candidate`
+run from `build/packer-gcp`. They cover name collision, failed Packer exit, SIGTERM
+and Packer-deadline cleanup, a SIGKILLed runner cleaned (resources and registry
+copy) by the independent owner, the owner's deadline path, replaced, other-zone
+and out-of-window resources being refused, image identity success/mismatch/missing,
+arming failures, the test-override guard and the protected-image guarantees. They
+do not prove real IAM, IAP, systemd user-unit survival across logout, real Packer
+behavior or an actual build; the first live proof is the next real release change.
 
 Manual commands the script wraps:
 

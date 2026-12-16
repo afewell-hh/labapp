@@ -7,7 +7,8 @@ set -euo pipefail
 umask 077
 
 self=$(readlink -f -- "${BASH_SOURCE[0]}")
-project='' zone='' name='' state='' CLEAN_RESULT=''
+project='' zone='' name='' image='' state='' why='' CLEAN_RESULT=''
+run_dir='' record='' win_start=0 win_end=0
 
 # Sets $state to present, absent or error for an exact-name resource in $project.
 gc_state() { # KIND(instances|disks|images) NAME
@@ -24,8 +25,35 @@ gc_state() { # KIND(instances|disks|images) NAME
   rm -f -- "$err"
 }
 
-# Deletes only the exact-named VM and then disk; never an image. Fails unless both
-# are verified absent afterwards.
+# Succeeds only if the exact-named VM/disk is the one this run created: same zone,
+# created inside the run window, and (once bound) the same resource ID. The first
+# sighting binds ID, creation time and zone to the run in $run_dir/bound.KIND.
+check_identity() { # KIND(instances|disks)
+  local out id ts z epoch
+  out=$(gcloud compute "$1" describe "$name" --zone "$zone" --project "$project" \
+    --format='value(id,creationTimestamp,zone.basename())' 2>/dev/null) || { why=describe_failed_or_other_zone; return 1; }
+  IFS=$'\t' read -r id ts z <<<"$out"
+  [[ -n $id && -n $ts && $z == "$zone" ]] || { why=zone_or_identity_missing; return 1; }
+  epoch=$(date -d "$ts" +%s 2>/dev/null) || { why=bad_timestamp; return 1; }
+  ((epoch >= win_start && epoch <= win_end)) || { why=created_outside_run_window; return 1; }
+  if [[ -s $run_dir/bound.$1 ]]; then
+    [[ $(cut -f1 "$run_dir/bound.$1") == "$id" ]] || { why=id_differs_from_bound_id; return 1; }
+  else
+    printf '%s\t%s\t%s\n' "$id" "$ts" "$z" >"$run_dir/bound.$1"
+  fi
+}
+
+observe() { # bind IDs of whatever the build has created so far
+  local kind
+  for kind in instances disks; do
+    gc_state "$kind" "$name"
+    if [[ $state == present ]]; then check_identity "$kind" || true; fi
+  done
+}
+
+# Deletes only the exact-named VM and then disk whose identity matches this run
+# (never an image); a replaced or out-of-window same-name resource is REFUSED.
+# Fails unless both are verified absent afterwards.
 cleanup_resources() {
   local kind res rc=0
   CLEAN_RESULT=''
@@ -33,9 +61,13 @@ cleanup_resources() {
     gc_state "$kind" "$name"
     res=$state
     if [[ $state == present ]]; then
-      gcloud compute "$kind" delete "$name" --project "$project" --zone "$zone" --quiet >&2 || true
-      gc_state "$kind" "$name"
-      if [[ $state == absent ]]; then res=deleted; else res=FAILED; fi
+      if check_identity "$kind"; then
+        gcloud compute "$kind" delete "$name" --project "$project" --zone "$zone" --quiet >&2 || true
+        gc_state "$kind" "$name"
+        if [[ $state == absent ]]; then res=deleted; else res=FAILED; fi
+      else
+        res=REFUSED:$why
+      fi
     elif [[ $state == error ]]; then
       res=UNVERIFIED
     fi
@@ -46,10 +78,61 @@ cleanup_resources() {
   return "$rc"
 }
 
-if [[ ${1:-} == --cleanup ]]; then # internal: deadline watchdog
-  project=$2 zone=$3 name=$4
-  cleanup_resources
-  exit
+record() { printf '%s\n' "$*" >>"$record"; }
+record_bound() {
+  local kind label id ts z
+  for kind in instances disks; do
+    [[ -s $run_dir/bound.$kind ]] || { record "bound_${kind}=none"; continue; }
+    IFS=$'\t' read -r id ts z <"$run_dir/bound.$kind"
+    label=vm; [[ $kind == disks ]] && label=disk
+    record "bound_${label}_id=$id"
+    record "bound_${label}_created=$ts"
+    record "bound_${label}_zone=$z"
+  done
+}
+
+proc_start() { # start time of a live, non-zombie process, else nothing
+  local rest
+  rest=$(sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null) || return 0
+  [[ ${rest%% *} != Z ]] || return 0
+  cut -d' ' -f20 <<<"$rest"
+}
+
+# Internal: the independent cleanup owner, started as a systemd user unit. It binds
+# resource IDs while the build runs and, when the runner vanishes without disarming
+# or the deadline passes, removes only this run's registry copy and the exact-named
+# VM and disk.
+if [[ ${1:-} == --own ]]; then
+  shift
+  run_dir=$1 project=$2 zone=$3 name=$4 record=$5
+  runner_pid=$6 runner_start=$7 win_start=$8 win_end=$9 deadline_epoch=${10}
+  poll=${11} retry=${12}
+  set +e
+  : >"$run_dir/ready"
+  attempts=0 trigger=''
+  while :; do
+    if [[ -e $run_dir/disarm ]]; then rm -rf -- "$run_dir"; exit 0; fi
+    if [[ $(proc_start "$runner_pid") != "$runner_start" ]]; then
+      trigger=runner_gone
+    elif (($(date +%s) >= deadline_epoch)); then
+      trigger=deadline
+    else
+      observe
+      sleep "$poll"
+      continue
+    fi
+    rm -f -- "$run_dir/config.json"
+    record "owner_trigger=$trigger"
+    record "owner_registry_copy_removed=yes"
+    rc=0
+    out=$(cleanup_resources 2>&1) || rc=$?
+    record "owner_cleanup_status=$rc"
+    record "owner_cleanup_detail=$(printf '%s' "$out" | tr '\n' ';')"
+    if ((rc == 0)); then record_bound; rm -rf -- "$run_dir"; exit 0; fi
+    attempts=$((attempts + 1))
+    ((attempts < 5)) || { record "owner_gave_up=yes"; exit 1; }
+    sleep "$retry"
+  done
 fi
 
 die() { printf 'build-candidate: %s\n' "$*" >&2; exit 2; }
@@ -59,6 +142,26 @@ release=$1 build_id=$2 commit=$3 var_file=$4 ghcr_src=$5 record_dir=$6
 [[ $release =~ ^[a-z][a-z0-9-]{0,19}$ ]] || die "invalid release '$release'"
 [[ $build_id =~ ^[a-z0-9][a-z0-9-]{0,19}[a-z0-9]$ ]] || die "invalid build ID '$build_id'"
 [[ $commit =~ ^[0-9a-f]{40}$ ]] || die "SOURCE_COMMIT must be a full 40-character commit"
+
+# Documented limits. The LABAPP_TEST_* overrides exist only under an explicit offline
+# fixture mode, where gcloud, packer and the systemd tools must resolve inside the
+# fixture directory; anywhere else their presence in the environment is an error.
+poll=20 retry=60 packer_timeout=115m deadline=7500 grace=330
+if [[ -n ${LABAPP_OFFLINE_FIXTURE:-} ]]; then
+  fixture=$(realpath -- "$LABAPP_OFFLINE_FIXTURE") || die "bad LABAPP_OFFLINE_FIXTURE"
+  for tool in gcloud packer systemd-run systemctl loginctl; do
+    tool_path=$(command -v "$tool") || die "fixture mode needs a fake '$tool'"
+    case $(realpath -- "$tool_path")/ in "$fixture"/*) ;; *) die "fixture mode refuses real $tool at $tool_path" ;; esac
+  done
+  packer_timeout=${LABAPP_TEST_PACKER_TIMEOUT:-$packer_timeout}
+  deadline=${LABAPP_TEST_DEADLINE_SECONDS:-$deadline}
+  grace=${LABAPP_TEST_GRACE_SECONDS:-$grace}
+  poll=${LABAPP_TEST_POLL_SECONDS:-$poll}
+  retry=${LABAPP_TEST_RETRY_SECONDS:-$retry}
+else
+  bad=$(compgen -e | grep '^LABAPP_TEST_' | tr '\n' ' ' || true)
+  [[ -z $bad ]] || die "test-only variables set outside offline fixture mode: $bad"
+fi
 
 repo=$(cd "$(dirname "$self")/../.." && pwd -P)
 [[ -f $repo/build/releases/$release.yaml ]] || die "no build/releases/$release.yaml"
@@ -80,28 +183,29 @@ project=$(getvar project_id) zone=$(getvar zone)
 [[ $project =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || die "var file needs a valid project_id"
 [[ $zone =~ ^[a-z]+-[a-z]+[0-9]+-[a-z]$ ]] || die "var file needs a valid zone"
 
-for tool in packer gcloud timeout git; do
+for tool in packer gcloud timeout git systemd-run systemctl loginctl; do
   command -v "$tool" >/dev/null || die "required tool '$tool' is not on PATH"
 done
 [[ $(packer version | head -n 1) == *v1.16.2* ]] || die "Packer 1.16.2 is required"
+
+# The independent cleanup owner is a systemd user unit; it survives logout only with linger.
+[[ $(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null) == yes ]] ||
+  die "systemd linger is not enabled for $(id -un); the cleanup unit could be killed at logout (loginctl enable-linger)"
+# The registry copy lives in owned tmpfs, never on disk.
+rt=${XDG_RUNTIME_DIR:-}
+[[ -n $rt && -d $rt && -O $rt ]] || die "XDG_RUNTIME_DIR must be a directory you own (use a systemd user session)"
+case $(stat -f -c %T -- "$rt") in tmpfs | ramfs) ;; *) die "XDG_RUNTIME_DIR is not tmpfs" ;; esac
 
 name="labapp-build-$release-$build_id"
 image="labapp-candidate-$release-$build_id"
 mkdir -p -- "$record_dir"
 record=$record_dir/labapp-$release-$build_id.record
 log=$record_dir/labapp-$release-$build_id.packer.log
-wd_log=$record_dir/labapp-$release-$build_id.watchdog.log
 (set -o noclobber; : >"$record") 2>/dev/null || die "record exists; use a fresh BUILD_ID"
-record() { printf '%s\n' "$*" >>"$record"; }
 
-# Test-only hooks; the documented limits are the defaults.
-packer_timeout=${LABAPP_TEST_PACKER_TIMEOUT:-115m}
-deadline=${LABAPP_TEST_DEADLINE_SECONDS:-7500}
-grace=${LABAPP_TEST_GRACE_SECONDS:-330}
-
-copy_dir=$(mktemp -d "${TMPDIR:-/tmp}/labapp-ghcr.XXXXXX")
-install -m 0600 -- "$ghcr_src" "$copy_dir/config.json"
-armed=0 interrupted=0 packer_pid='' wd_pidfile=$copy_dir/watchdog.pid
+run_dir=$(mktemp -d "$rt/labapp-run.XXXXXX")
+install -m 0600 -- "$ghcr_src" "$run_dir/config.json"
+armed=0 interrupted=0 packer_pid='' unit=''
 
 # shellcheck disable=SC2329 # invoked through trap
 on_exit() {
@@ -113,12 +217,16 @@ on_exit() {
     printf '%s\n' "$out" | tee -a "$log"
     record "cleanup_status=$cr"
     record "cleanup_detail=$(printf '%s' "$out" | tr '\n' ';')"
-    # Keep the deadline watchdog armed when cleanup could not be verified.
-    if ((cr == 0)) && [[ -s $wd_pidfile ]]; then kill "$(cat "$wd_pidfile")" 2>/dev/null; fi
+    record_bound
+    rm -f -- "$run_dir/config.json"
+    # Disarm the owner only when cleanup was verified; otherwise it retries once
+    # this runner is gone, using the bound IDs left in $run_dir.
+    if ((cr == 0)); then : >"$run_dir/disarm"; fi
     ((cr == 0 || rc != 0)) || rc=3
+  else
+    rm -rf -- "$run_dir"
   fi
-  rm -rf -- "$copy_dir"
-  record "registry_copy_removed=$([[ -e $copy_dir ]] && echo no || echo yes)"
+  record "registry_copy_removed=$([[ -e $run_dir/config.json ]] && echo no || echo yes)"
   record "runner_exit=$rc"
   record "ended=$(date -u +%FT%TZ)"
   exit "$rc"
@@ -144,11 +252,12 @@ trap on_signal INT TERM HUP
 } >>"$record"
 
 common=(-var-file="$var_file" -var "release=$release" -var "build_id=$build_id"
-  -var "ghcr_config_file=$copy_dir/config.json")
+  -var "ghcr_config_file=$run_dir/config.json")
 cd "$repo/build/packer-gcp"
 packer init . || die "packer init failed"
 packer validate "${common[@]}" . || die "packer validate failed"
 
+win_start=$(($(date +%s) - 60)) # allows clock skew; nothing may predate the preflight
 for pair in "VM:instances:$name" "disk:disks:$name" "image:images:$image"; do
   IFS=: read -r label kind target <<<"$pair"
   gc_state "$kind" "$target"
@@ -156,16 +265,27 @@ for pair in "VM:instances:$name" "disk:disks:$name" "image:images:$image"; do
   [[ $state == absent ]] || die "$label '$target' already exists in $project; choose a fresh BUILD_ID"
 done
 
-# Arm independent cleanup before Packer can insert anything: the EXIT trap covers
-# failure and interruption; this detached watchdog also covers a killed runner.
-# shellcheck disable=SC2016 # the child shell expands these
-setsid bash -c 'echo $$ >"$1"; end=$(($(date +%s) + $2))
-  while (($(date +%s) < end)); do sleep 1; done
-  exec "$3" --cleanup "$4" "$5" "$6" >>"$7" 2>&1' _ "$wd_pidfile" "$deadline" "$self" \
-  "$project" "$zone" "$name" "$wd_log" </dev/null >/dev/null 2>&1 &
-for _ in $(seq 50); do [[ -s $wd_pidfile ]] && break; sleep 0.1; done
-[[ -s $wd_pidfile ]] || die "cleanup watchdog did not start"
+# Arm independent cleanup before Packer can insert anything. The EXIT trap covers
+# failure and interruption; the transient systemd user unit also covers a killed
+# runner and a logout, and removes only this run's registry copy.
+now=$(date +%s)
+win_end=$((now + deadline + 600))
+senv=()
+for v in PATH CLOUDSDK_CONFIG CLOUDSDK_ACTIVE_CONFIG_NAME GOOGLE_APPLICATION_CREDENTIALS; do
+  if [[ -n ${!v:-} ]]; then senv+=(--setenv="$v"); fi
+done
+unit="labapp-cleanup-$release-$build_id"
+systemd-run --user --quiet --collect --unit="$unit" --service-type=exec "${senv[@]}" -- \
+  "$self" --own "$run_dir" "$project" "$zone" "$name" "$record" "$$" "$(proc_start $$)" \
+  "$win_start" "$win_end" "$((now + deadline))" "$poll" "$retry" >/dev/null ||
+  die "could not start the cleanup unit (needs a working systemd user manager)"
 armed=1
+for _ in $(seq 100); do [[ -e $run_dir/ready ]] && break; sleep 0.1; done
+if ! { [[ -e $run_dir/ready ]] && systemctl --user is-active --quiet "$unit"; }; then
+  die "cleanup unit $unit is not active; refusing to start Packer"
+fi
+record "cleanup_owner=systemd-user-unit:$unit"
+record "cleanup_armed_before_packer=yes"
 record "watchdog_deadline_seconds=$deadline"
 
 set -m
@@ -182,4 +302,26 @@ if ((interrupted)); then
   packer_status=130
 fi
 record "packer_exit=$packer_status"
-exit "$packer_status"
+final=$packer_status
+
+# A successful build counts only if the candidate image came from the disk bound to
+# this run; a missing or mismatched identity is a failed result.
+if ((packer_status == 0)); then
+  id_result=FAILED:disk_id_never_observed
+  bound_disk=$(cut -f1 "$run_dir/bound.disks" 2>/dev/null || true)
+  if [[ -n $bound_disk ]]; then
+    img=$(gcloud compute images describe "$image" --project "$project" \
+      --format='value(id,sourceDiskId,creationTimestamp)' 2>/dev/null) || img=''
+    IFS=$'\t' read -r img_id img_disk img_ts <<<"$img"
+    img_epoch=$(date -d "${img_ts:-}" +%s 2>/dev/null || echo 0)
+    record "image_id=${img_id:-none}"
+    if [[ -z ${img_id:-} ]]; then id_result=FAILED:image_not_found
+    elif [[ $img_disk != "$bound_disk" ]]; then id_result=FAILED:source_disk_id_mismatch
+    elif ((img_epoch < win_start || img_epoch > win_end)); then id_result=FAILED:image_outside_run_window
+    else id_result=OK; fi
+  fi
+  record "image_source_disk_id=${img_disk:-none}"
+  record "image_identity=$id_result"
+  [[ $id_result == OK ]] || final=4
+fi
+exit "$final"
