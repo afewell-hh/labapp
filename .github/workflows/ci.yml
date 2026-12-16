@@ -21,7 +21,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Parse native builder shell steps
-        run: bash -n build/packer-gcp/{apt-build-report,bootstrap-ansible,failure-diagnostics,finish-build}.sh
+        run: bash -n build/packer-gcp/{apt-build-report,bootstrap-ansible,build-candidate,failure-diagnostics,finish-build}.sh
       - name: Install the guest's exact Ansible core package
         shell: bash
         run: |
@@ -79,6 +79,11 @@ jobs:
           for release in r0 r1; do
             packer validate -var-file="$static_dir/static.pkrvars.hcl" -var "release=$release" .
           done
+      - name: Candidate build entrypoint offline tests
+        run: |
+          test -f build/packer-gcp/test_build_candidate.py
+          cd build/packer-gcp
+          python3 -B -m unittest -v test_build_candidate
 
   pinned-api-fixture:
     name: Pinned public API serializer and typed-default comparison
