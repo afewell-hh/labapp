@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2317 # EXIT and signal handlers are invoked through traps.
 # Local candidate-image build entrypoint for the native GCP recipe.
 # Usage: build-candidate.sh RELEASE BUILD_ID SOURCE_COMMIT VAR_FILE GHCR_CONFIG RECORD_DIR
 # Limits and prerequisites: build/packer-gcp/README.md ("One-command candidate build").
