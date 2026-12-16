@@ -21,6 +21,62 @@ Guest Ansible defaults to Ubuntu's verified `ansible-core=2.16.3-0ubuntu2`;
 override `ansible_core_package_version` only with a reviewed exact package pin.
 These operational inputs must be retained with the release record.
 
+## One-command candidate build
+
+`build-candidate.sh` wraps the commands below for a release change. It does not
+alter the HCL or guest provisioning.
+
+```sh
+build/packer-gcp/build-candidate.sh RELEASE BUILD_ID SOURCE_COMMIT \
+  /private/build.pkrvars.hcl /private/ghcr-config.json /private/records
+```
+
+What it does, in order, failing before any VM insertion when a step fails:
+
+1. Requires `HEAD` to equal the full `SOURCE_COMMIT`, a clean tree with no
+   untracked or ignored files under `build/`, and `build/releases/RELEASE.yaml`.
+2. Requires the var file, GHCR config and record directory outside the source
+   tree, the GHCR config to be a non-empty mode-0600 file you own, Packer 1.16.2,
+   `gcloud`, and `project_id`/`zone` as quoted strings in the var file. The
+   GHCR file's contents are never read by the script except to copy it, nor printed.
+3. Copies the GHCR config to a private temp directory and passes that copy as
+   `ghcr_config_file` (overriding the var file). Only this copy is removed on exit;
+   your original is untouched.
+4. Runs `packer init` and `packer validate`.
+5. Uses `gcloud compute ... list` to check that the VM and disk
+   `labapp-build-RELEASE-BUILD_ID` and the image `labapp-candidate-RELEASE-BUILD_ID`
+   do not exist anywhere in the project. A listing error (auth, permission,
+   missing `gcloud`) is a failure, not a pass.
+6. Arms cleanup, then runs `packer build -on-error=cleanup -parallel-builds=1`
+   under `timeout --signal=INT --kill-after=5m 115m`. Cleanup is the exit trap
+   (any exit, INT, TERM or HUP; Packer gets a bounded grace to stop) plus a
+   detached watchdog that fires 7500 s after arming if the runner was killed
+   without running its trap. Both delete only the exact-named VM then disk with
+   `gcloud compute instances|disks delete` and verify absence. The watchdog is
+   stopped only when cleanup is verified. A name-collision between the checks and
+   Packer's insertion is not defended against; names include a fresh build ID.
+7. Writes `RECORD_DIR/labapp-RELEASE-BUILD_ID.record` (commit, project, zone, VM,
+   disk and image names, Packer exit, cleanup result, runner exit; no
+   credential content), plus the `.packer.log` and, if the watchdog fires,
+   `.watchdog.log`. An existing record means the build ID was used; pick a new one.
+
+Exit status is Packer's (130 if interrupted); 3 if only cleanup failed; 2 for a
+failed precondition. It never deletes or modifies an image, never passes `-force`
+and never sets an image family. It never creates firewall rules, NAT, service
+accounts or IAM. The caller keeps responsibility for scoped builder/cleanup IAM
+(Compute list/delete on the exact VM and disk, which the runner uses through the
+caller's active `gcloud` auth), the IAP firewall rules and ADC. The env names
+`LABAPP_TEST_*` are for the offline tests only; do not set them for a real build.
+
+Offline tests (fake `gcloud`/`packer`, no cloud or credentials):
+`python3 -m unittest test_build_candidate` run from `build/packer-gcp`. They cover name collision, failed
+Packer exit, SIGTERM and Packer-deadline cleanup, a SIGKILLed runner covered by the
+watchdog, secret-copy removal and the protected-image guarantees. They do not prove
+IAM, IAP, real Packer behavior or an actual build; the first live proof is the next
+real release change.
+
+Manual commands the script wraps:
+
 After preparing and validating the build environment, from this directory:
 
 ```sh
