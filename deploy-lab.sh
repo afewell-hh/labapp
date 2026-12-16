@@ -2,7 +2,7 @@
 # Hedgehog vAIDC Lab Deployment Script
 # Usage: ./deploy-lab.sh YOUR_PROJECT_ID [ZONE]
 #
-# Example: ./deploy-lab.sh my-gcp-project us-west1-c
+# Example: ./deploy-lab.sh my-gcp-project us-central1-a
 
 set -e
 
@@ -29,13 +29,13 @@ gcloud services enable compute.googleapis.com --quiet
 echo "[3/4] Creating VM instance (this may take 2-3 minutes)..."
 gcloud compute instances create "$VM_NAME" \
   --zone="$ZONE" \
-  --machine-type=n2-standard-32 \
+  --machine-type=n1-standard-32 \
   --image="$IMAGE_NAME" \
   --image-project="$IMAGE_PROJECT" \
   --boot-disk-size=300GB \
   --boot-disk-type=pd-balanced \
   --enable-nested-virtualization \
-  --min-cpu-platform="Intel Cascade Lake" \
+  --min-cpu-platform="Intel Haswell" \
   --tags=http-server,https-server
 
 # Create firewall rule (ignore if exists)
@@ -55,7 +55,7 @@ echo "=== Deployment Complete! ==="
 echo ""
 echo "VM External IP: $EXTERNAL_IP"
 echo ""
-echo "Wait 5-10 minutes for services to initialize, then access:"
+echo "Allow services to initialize, then wait for hhfab vlab inspect to pass before fabric exercises."
 echo ""
 echo "  Grafana:    http://$EXTERNAL_IP:3000  (admin/admin)"
 echo "  Gitea:      http://$EXTERNAL_IP:3001  (student01/hedgehog123)"
