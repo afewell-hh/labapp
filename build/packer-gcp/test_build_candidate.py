@@ -1,7 +1,7 @@
-"""Offline tests for build-candidate.sh using fake gcloud, packer and systemd tools.
+"""Offline tests for build-candidate.sh using fake gcloud, packer, sudo and systemd tools.
 
 No cloud API, credential, real Packer or real systemd is used. The fakes keep
-resources as files; the fake transient unit is a detached setsid process.
+resources as files; the fake transient system unit is a detached setsid process.
 """
 import glob
 import os
@@ -76,12 +76,25 @@ esac
 """
 
 FAKE_SYSTEMD_RUN = r"""#!/usr/bin/env bash
+[[ $1 == --version ]] && { echo "systemd 255"; exit 0; }
+echo "$*" >"$FAKE_STATE/systemd-run-args"
 [[ -z ${FAKE_SYSTEMD_FAIL:-} ]] || exit 1
+user=0 group=0 maxsec=0 exectype=0
 for a in "$@"; do
-  [[ $a == --unit=* ]] && unit=${a#--unit=}
+  case $a in
+    --user) echo "user manager used instead of a system unit" >&2; exit 1 ;;
+    --setenv=*)  # real systemd-run needs NAME=VALUE; bare NAME is an invalid block
+      [[ $a == --setenv=?*=* ]] || { echo "Failed to start transient service unit: Invalid environment block." >&2; exit 1; } ;;
+    --unit=*) unit=${a#--unit=} ;;
+    --service-type=exec) exectype=1 ;;
+    --property=User=?*) user=1 ;;
+    --property=Group=?*) group=1 ;;
+    --property=RuntimeMaxSec=[1-9]*) maxsec=1 ;;
+  esac
   [[ $a == -- ]] && { shift; break; }
   shift
 done
+((user && group && maxsec && exectype)) || { echo "missing R1 unit properties" >&2; exit 1; }
 echo "$unit" >"$FAKE_STATE/unit-name"
 [[ -z ${FAKE_UNIT_NOSTART:-} ]] || exit 0
 # a transient unit is not a child of the caller's session or process group
@@ -89,12 +102,17 @@ setsid nohup "$@" >>"$FAKE_STATE/unit.log" 2>&1 </dev/null &
 echo $! >"$FAKE_STATE/unit-pid"
 """
 
-FAKE_SYSTEMCTL = r"""#!/usr/bin/env bash
-kill -0 "$(cat "$FAKE_STATE/unit-pid" 2>/dev/null)" 2>/dev/null
+FAKE_SUDO = r"""#!/usr/bin/env bash
+[[ $1 == -n ]] || { echo "sudo: a terminal is required" >&2; exit 1; }
+[[ -z ${FAKE_SUDO_FAIL:-} ]] || { echo "sudo: a password is required" >&2; exit 1; }
+shift
+echo "sudo $*" >>"$FAKE_STATE/calls.log"
+exec "$@"
 """
 
-FAKE_LOGINCTL = r"""#!/usr/bin/env bash
-echo "${FAKE_LINGER:-yes}"
+FAKE_SYSTEMCTL = r"""#!/usr/bin/env bash
+[[ $* == "is-active --quiet "* ]] || exit 2  # system manager only; no --user
+kill -0 "$(cat "$FAKE_STATE/unit-pid" 2>/dev/null)" 2>/dev/null
 """
 
 
@@ -114,7 +132,7 @@ class BuildCandidateTests(unittest.TestCase):
         self.bindir.mkdir()
         for tool, body in (("gcloud", FAKE_GCLOUD), ("packer", FAKE_PACKER),
                            ("systemd-run", FAKE_SYSTEMD_RUN), ("systemctl", FAKE_SYSTEMCTL),
-                           ("loginctl", FAKE_LOGINCTL)):
+                           ("sudo", FAKE_SUDO)):
             (self.bindir / tool).write_text(body)
             (self.bindir / tool).chmod(0o755)
         self.repo = self.tmp / "repo"
@@ -136,7 +154,7 @@ class BuildCandidateTests(unittest.TestCase):
         self.ghcr.chmod(0o600)
         self.records = self.private / "records"
         self.env = dict(os.environ, PATH=f"{self.bindir}:{os.environ['PATH']}",
-                        XDG_RUNTIME_DIR=str(self.xdg), FAKE_STATE=str(self.state),
+                        LABAPP_TEST_RUN_ROOT=str(self.xdg), FAKE_STATE=str(self.state),
                         FAKE_VM=VM, FAKE_IMAGE=IMAGE, FAKE_EXPECT_CONFIG=str(self.ghcr),
                         LABAPP_OFFLINE_FIXTURE=str(self.bindir),
                         LABAPP_TEST_GRACE_SECONDS="5", LABAPP_TEST_POLL_SECONDS="1",
@@ -244,7 +262,7 @@ class BuildCandidateTests(unittest.TestCase):
                          "project=test-project-1", "packer_exit=0", "cleanup_status=0",
                          "bound_vm_id=i-222", "bound_disk_id=d-111", "bound_disk_zone=us-central1-a",
                          "image_id=img-1", "image_source_disk_id=d-111", "image_identity=OK",
-                         f"cleanup_owner=systemd-user-unit:labapp-cleanup-{RELEASE}-{BUILD}",
+                         f"cleanup_owner=systemd-system-unit:labapp-cleanup-{RELEASE}-{BUILD}",
                          "cleanup_armed_before_packer=yes",
                          "registry_copy_removed=yes", "runner_exit=0"):
             self.assertIn(expected, rec)
@@ -386,7 +404,7 @@ class BuildCandidateTests(unittest.TestCase):
     def test_arming_failures_stop_before_packer(self):
         cases = (("start the cleanup unit", {"FAKE_SYSTEMD_FAIL": "1"}),
                  ("is not active", {"FAKE_UNIT_NOSTART": "1"}),
-                 ("linger", {"FAKE_LINGER": "no"}))
+                 ("noninteractive 'sudo -n", {"FAKE_SUDO_FAIL": "1"}))
         for expected, env in cases:
             with self.subTest(expected=expected):
                 (self.state / "calls.log").unlink(missing_ok=True)
@@ -399,15 +417,41 @@ class BuildCandidateTests(unittest.TestCase):
                 self.assertEqual(glob.glob(str(self.xdg / "labapp-run.*/config.json")), [])
 
     def test_registry_copy_requires_tmpfs(self):
-        disk_dir = self.tmp / "xdg-disk"
+        disk_dir = self.tmp / "run-root-disk"
         disk_dir.mkdir()
         if subprocess.run(["stat", "-f", "-c", "%T", str(disk_dir)], capture_output=True,
                           text=True).stdout.strip() in ("tmpfs", "ramfs"):
             self.skipTest("temp directory is tmpfs here")
-        proc = self.run_script(XDG_RUNTIME_DIR=str(disk_dir))
+        proc = self.run_script(LABAPP_TEST_RUN_ROOT=str(disk_dir))
         self.assertEqual(proc.returncode, 2)
         self.assertIn("not tmpfs", proc.stderr)
         self.assertNotIn("packer build", self.calls())
+
+    def test_default_run_root_is_dev_shm(self):
+        proc = self.run_script(LABAPP_TEST_RUN_ROOT=None)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertTrue((self.state / "copy-path").read_text().startswith("/dev/shm/labapp-run."))
+        self.assert_copy_removed()
+        self.assert_owner_finished()
+
+    def test_unit_uses_r1_system_unit_shape_and_name_value_env(self):
+        proc = self.run_script(CLOUDSDK_CONFIG="/home/u/.config/gcloud")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        args = (self.state / "systemd-run-args").read_text().split()
+        self.assertIn("--service-type=exec", args)
+        self.assertIn("--setenv=CLOUDSDK_CONFIG=/home/u/.config/gcloud", args)
+        self.assertTrue(any(a.startswith("--setenv=PATH=") for a in args))
+        self.assertTrue(all("=" in a[len("--setenv="):] for a in args if a.startswith("--setenv=")))
+        self.assertTrue(any(a.startswith("--property=RuntimeMaxSec=") for a in args))
+        self.assertNotIn("--user", args)
+        self.assertIn("sudo ", self.calls())  # fake sudo already insisted on -n
+        self.assert_owner_finished()
+
+    def test_fake_systemd_run_rejects_bare_setenv(self):
+        proc = subprocess.run([str(self.bindir / "systemd-run"), "--unit=x", "--setenv=PATH", "--", "true"],
+                              env=self.merged_env({}), capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("Invalid environment block", proc.stderr)
 
     def test_test_overrides_are_rejected_outside_fixture_mode(self):
         proc = self.run_script(LABAPP_OFFLINE_FIXTURE=None, LABAPP_TEST_DEADLINE_SECONDS="3")

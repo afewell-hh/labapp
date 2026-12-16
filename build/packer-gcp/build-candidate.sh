@@ -98,7 +98,8 @@ proc_start() { # start time of a live, non-zombie process, else nothing
   cut -d' ' -f20 <<<"$rest"
 }
 
-# Internal: the independent cleanup owner, started as a systemd user unit. It binds
+# Internal: the independent cleanup owner, started as a transient systemd system unit
+# (run as the caller's user, like the R1 launcher). It binds
 # resource IDs while the build runs and, when the runner vanishes without disarming
 # or the deadline passes, removes only this run's registry copy and the exact-named
 # VM and disk.
@@ -147,9 +148,10 @@ release=$1 build_id=$2 commit=$3 var_file=$4 ghcr_src=$5 record_dir=$6
 # fixture mode, where gcloud, packer and the systemd tools must resolve inside the
 # fixture directory; anywhere else their presence in the environment is an error.
 poll=20 retry=60 packer_timeout=115m deadline=7500 grace=330
+run_root=/dev/shm sysrun=/usr/bin/systemd-run
 if [[ -n ${LABAPP_OFFLINE_FIXTURE:-} ]]; then
   fixture=$(realpath -- "$LABAPP_OFFLINE_FIXTURE") || die "bad LABAPP_OFFLINE_FIXTURE"
-  for tool in gcloud packer systemd-run systemctl loginctl; do
+  for tool in gcloud packer sudo systemd-run systemctl; do
     tool_path=$(command -v "$tool") || die "fixture mode needs a fake '$tool'"
     case $(realpath -- "$tool_path")/ in "$fixture"/*) ;; *) die "fixture mode refuses real $tool at $tool_path" ;; esac
   done
@@ -158,6 +160,8 @@ if [[ -n ${LABAPP_OFFLINE_FIXTURE:-} ]]; then
   grace=${LABAPP_TEST_GRACE_SECONDS:-$grace}
   poll=${LABAPP_TEST_POLL_SECONDS:-$poll}
   retry=${LABAPP_TEST_RETRY_SECONDS:-$retry}
+  run_root=${LABAPP_TEST_RUN_ROOT:-$run_root}
+  sysrun=$(command -v systemd-run)
 else
   bad=$(compgen -e | grep '^LABAPP_TEST_' | tr '\n' ' ' || true)
   [[ -z $bad ]] || die "test-only variables set outside offline fixture mode: $bad"
@@ -183,18 +187,19 @@ project=$(getvar project_id) zone=$(getvar zone)
 [[ $project =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || die "var file needs a valid project_id"
 [[ $zone =~ ^[a-z]+-[a-z]+[0-9]+-[a-z]$ ]] || die "var file needs a valid zone"
 
-for tool in packer gcloud timeout git systemd-run systemctl loginctl; do
+for tool in packer gcloud timeout git sudo systemctl; do
   command -v "$tool" >/dev/null || die "required tool '$tool' is not on PATH"
 done
 [[ $(packer version | head -n 1) == *v1.16.2* ]] || die "Packer 1.16.2 is required"
 
-# The independent cleanup owner is a systemd user unit; it survives logout only with linger.
-[[ $(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null) == yes ]] ||
-  die "systemd linger is not enabled for $(id -un); the cleanup unit could be killed at logout (loginctl enable-linger)"
-# The registry copy lives in owned tmpfs, never on disk.
-rt=${XDG_RUNTIME_DIR:-}
-[[ -n $rt && -d $rt && -O $rt ]] || die "XDG_RUNTIME_DIR must be a directory you own (use a systemd user session)"
-case $(stat -f -c %T -- "$rt") in tmpfs | ramfs) ;; *) die "XDG_RUNTIME_DIR is not tmpfs" ;; esac
+# The independent cleanup owner is a transient system unit, so it needs noninteractive
+# sudo for exactly systemd-run. Checked here, before anything can be inserted.
+[[ -x $sysrun ]] || die "$sysrun not found"
+sudo -n "$sysrun" --version >/dev/null 2>&1 ||
+  die "noninteractive 'sudo -n $sysrun' is required for the cleanup unit"
+# The registry copy and identity files live in owned tmpfs (/dev/shm), never on disk.
+[[ -d $run_root && -w $run_root ]] || die "$run_root is not a writable directory"
+case $(stat -f -c %T -- "$run_root") in tmpfs | ramfs) ;; *) die "$run_root is not tmpfs" ;; esac
 
 name="labapp-build-$release-$build_id"
 image="labapp-candidate-$release-$build_id"
@@ -203,7 +208,8 @@ record=$record_dir/labapp-$release-$build_id.record
 log=$record_dir/labapp-$release-$build_id.packer.log
 (set -o noclobber; : >"$record") 2>/dev/null || die "record exists; use a fresh BUILD_ID"
 
-run_dir=$(mktemp -d "$rt/labapp-run.XXXXXX")
+run_dir=$(mktemp -d "$run_root/labapp-run.XXXXXX")
+[[ -O $run_dir ]] || die "run directory $run_dir is not owned by you"
 install -m 0600 -- "$ghcr_src" "$run_dir/config.json"
 armed=0 interrupted=0 packer_pid='' unit=''
 
@@ -266,25 +272,30 @@ for pair in "VM:instances:$name" "disk:disks:$name" "image:images:$image"; do
 done
 
 # Arm independent cleanup before Packer can insert anything. The EXIT trap covers
-# failure and interruption; the transient systemd user unit also covers a killed
-# runner and a logout, and removes only this run's registry copy.
+# failure and interruption; the transient systemd system unit (R1 launcher shape, run
+# as this user, bounded by RuntimeMaxSec) also covers a killed runner and a logout,
+# and removes only this run's registry copy. Environment is passed as NAME=VALUE.
 now=$(date +%s)
 win_end=$((now + deadline + 600))
 senv=()
 for v in PATH CLOUDSDK_CONFIG CLOUDSDK_ACTIVE_CONFIG_NAME GOOGLE_APPLICATION_CREDENTIALS; do
-  if [[ -n ${!v:-} ]]; then senv+=(--setenv="$v"); fi
+  [[ -n ${!v:-} ]] || continue
+  [[ ${!v} != *[[:cntrl:]]* ]] || die "$v contains control characters"
+  senv+=("--setenv=$v=${!v}")
 done
 unit="labapp-cleanup-$release-$build_id"
-systemd-run --user --quiet --collect --unit="$unit" --service-type=exec "${senv[@]}" -- \
+sudo -n "$sysrun" --quiet --collect --unit="$unit" --service-type=exec \
+  --property=User="$(id -un)" --property=Group="$(id -gn)" \
+  --property=RuntimeMaxSec=$((deadline + 1800)) "${senv[@]}" -- \
   "$self" --own "$run_dir" "$project" "$zone" "$name" "$record" "$$" "$(proc_start $$)" \
   "$win_start" "$win_end" "$((now + deadline))" "$poll" "$retry" >/dev/null ||
-  die "could not start the cleanup unit (needs a working systemd user manager)"
+  die "could not start the cleanup unit (needs noninteractive sudo and system systemd)"
 armed=1
 for _ in $(seq 100); do [[ -e $run_dir/ready ]] && break; sleep 0.1; done
-if ! { [[ -e $run_dir/ready ]] && systemctl --user is-active --quiet "$unit"; }; then
+if ! { [[ -e $run_dir/ready ]] && systemctl is-active --quiet "$unit"; }; then
   die "cleanup unit $unit is not active; refusing to start Packer"
 fi
-record "cleanup_owner=systemd-user-unit:$unit"
+record "cleanup_owner=systemd-system-unit:$unit"
 record "cleanup_armed_before_packer=yes"
 record "watchdog_deadline_seconds=$deadline"
 

@@ -37,13 +37,13 @@ What it does, in order, failing before any VM insertion when a step fails:
    untracked or ignored files under `build/`, and `build/releases/RELEASE.yaml`.
 2. Requires the var file, GHCR config and record directory outside the source
    tree, the GHCR config to be a non-empty mode-0600 file you own, Packer 1.16.2,
-   `gcloud`, `systemd-run`, `systemctl`, `loginctl`, and `project_id`/`zone` as
-   quoted strings in the var file. It also requires systemd **linger** for your
-   user (`loginctl enable-linger`, a caller prerequisite) so the cleanup unit
-   survives logout, and `XDG_RUNTIME_DIR` to be an owned tmpfs. The GHCR file's
-   contents are never read by the script except to copy it, nor printed.
-3. Copies the GHCR config into a private directory under `XDG_RUNTIME_DIR`
-   (tmpfs, never `/tmp`) and passes that copy as `ghcr_config_file` (overriding
+   `gcloud`, `sudo`, `systemctl`, and `project_id`/`zone` as quoted strings in
+   the var file. It also requires **noninteractive sudo** for
+   `/usr/bin/systemd-run` (checked with `sudo -n /usr/bin/systemd-run --version`;
+   a caller prerequisite, no linger needed) and `/dev/shm` to be tmpfs. The GHCR
+   file's contents are never read by the script except to copy it, nor printed.
+3. Copies the GHCR config into a private owned directory under `/dev/shm`
+   (tmpfs, never `/tmp`, survives logout) and passes that copy as `ghcr_config_file` (overriding
    the var file). Only this copy is removed, by the runner on exit or by the
    cleanup unit if the runner vanishes; your original is untouched.
 4. Runs `packer init` and `packer validate`.
@@ -51,9 +51,13 @@ What it does, in order, failing before any VM insertion when a step fails:
    `labapp-build-RELEASE-BUILD_ID` and the image `labapp-candidate-RELEASE-BUILD_ID`
    do not exist anywhere in the project. A listing error (auth, permission,
    missing `gcloud`) is a failure, not a pass.
-6. Arms cleanup: starts a transient `systemd-run --user --service-type=exec` unit
-   `labapp-cleanup-RELEASE-BUILD_ID` (not a child of your login session) and
-   verifies it is active and signalled ready **before** Packer starts; failure to
+6. Arms cleanup: starts a transient **system** unit, the R1 launcher shape,
+   `sudo -n /usr/bin/systemd-run --service-type=exec --property=User=<you>
+   --property=Group=<you> --property=RuntimeMaxSec=9300`, named
+   `labapp-cleanup-RELEASE-BUILD_ID` (not a child of your login session), with
+   `--setenv=NAME=VALUE` for `PATH` and any set `CLOUDSDK_CONFIG`,
+   `CLOUDSDK_ACTIVE_CONFIG_NAME`, `GOOGLE_APPLICATION_CREDENTIALS` (paths only), and
+   verifies (`systemctl is-active`, ready marker) it is active and ready **before** Packer starts; failure to
    arm stops the run. Then runs `packer build -on-error=cleanup -parallel-builds=1`
    under `timeout --signal=INT --kill-after=5m 115m`. Cleanup owners:
    the runner's exit trap (any exit, INT, TERM, HUP; Packer gets a bounded grace),
@@ -62,6 +66,7 @@ What it does, in order, failing before any VM insertion when a step fails:
    exact-named VM then disk with `gcloud compute instances|disks delete` and
    verifies absence. The runner disarms the unit only after verified cleanup;
    otherwise the unit retries (5 attempts) after the runner is gone.
+   `RuntimeMaxSec` (deadline + 1800 s) bounds the unit's own life.
 7. Binds identities. While the build runs the unit records each VM/disk's ID,
    creation time and zone on first sight. Deletion is **refused** (result
    `REFUSED:<reason>`, exit 3 or Packer's code) if the same-named resource is in a
@@ -81,31 +86,31 @@ It never deletes or modifies an image, never passes `-force` and never sets an
 image family. It never creates firewall rules, NAT, service accounts or IAM. The
 caller keeps responsibility for scoped builder/cleanup IAM (Compute list, describe
 and delete on the exact VM and disk, used through the caller's active `gcloud`
-auth; the unit receives `PATH` and any set `CLOUDSDK_CONFIG`,
-`CLOUDSDK_ACTIVE_CONFIG_NAME`, `GOOGLE_APPLICATION_CREDENTIALS` by name from your
-environment), the IAP firewall rules and ADC.
+auth; the unit runs as your user and receives the variables above with the
+values from your environment), the IAP firewall rules and ADC.
 
 Known limits: a same-name resource created inside the run window by someone else
 between the preflight and Packer's insertion cannot be told from Packer's; the
 fresh build ID makes that unlikely. GCE delete cannot be conditioned on an ID, so
 a replacement between the identity check and the delete call remains a narrow
-race. A host reboot or `systemctl --user stop` of the unit removes the
-independent owner. IDs are bound by polling every 20 s, so a VM or disk that
+race. A host reboot, `systemctl stop` of the unit, or reaching
+`RuntimeMaxSec` removes the independent owner; `/dev/shm` is lost at reboot too. IDs are bound by polling every 20 s, so a VM or disk that
 lives under that long is not bound (a failed identity result, not a deletion).
 
-`LABAPP_TEST_*` overrides are honored only when `LABAPP_OFFLINE_FIXTURE` names a
-directory containing the fake `gcloud`, `packer`, `systemd-run`, `systemctl` and
-`loginctl` that resolve first on `PATH`; with any real tool, or with `LABAPP_TEST_*`
+`LABAPP_TEST_*` overrides (including the run root) are honored only when
+`LABAPP_OFFLINE_FIXTURE` names a directory containing the fake `gcloud`, `packer`,
+`sudo`, `systemd-run` and `systemctl` that resolve first on `PATH`; with any real tool, or with `LABAPP_TEST_*`
 set and no fixture, the script exits 2 before doing anything.
 
-Offline tests (fake `gcloud`/`packer`/systemd tools, no cloud, credentials or
+Offline tests (fake `gcloud`/`packer`/`sudo`/systemd tools; the fake `systemd-run`
+rejects `--user`, bare `--setenv=NAME` and missing R1 properties; no cloud, credentials or
 real systemd; need a tmpfs `/dev/shm`): `python3 -B -m unittest test_build_candidate`
 run from `build/packer-gcp`. They cover name collision, failed Packer exit, SIGTERM
 and Packer-deadline cleanup, a SIGKILLed runner cleaned (resources and registry
 copy) by the independent owner, the owner's deadline path, replaced, other-zone
 and out-of-window resources being refused, image identity success/mismatch/missing,
 arming failures, the test-override guard and the protected-image guarantees. They
-do not prove real IAM, IAP, systemd user-unit survival across logout, real Packer
+do not prove real IAM, IAP, system-unit survival across logout, real sudoers, real Packer
 behavior or an actual build; the first live proof is the next real release change.
 
 Manual commands the script wraps:
