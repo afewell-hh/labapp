@@ -24,6 +24,11 @@ The image playbook provisions, in order:
    Argo application, merged student kubeconfig and normal Argo CLI session.
 6. VLAB/management shutdown, enabled boot units and owned download-cache cleanup.
 
+On student VMs, a systemd override makes `apt-daily-upgrade.service` require
+`apt-daily.service` first. An image whose package indexes have aged therefore
+refreshes them before its first unattended upgrade, regardless of which timer
+fires first. The normal apt timers remain enabled after capture.
+
 The native VLAB process stays under systemd supervision. A failed build process
 stops the build; student resume retries within the service limit. Boot's post-start
 step only configures the bridge; diagnostic failures
