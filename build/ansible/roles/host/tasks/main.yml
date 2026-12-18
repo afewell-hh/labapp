@@ -6,6 +6,31 @@
     update_cache: true
     cache_valid_time: 3600
 
+- name: Create the unattended-upgrade systemd override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/apt-daily-upgrade.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Refresh package indexes before each unattended upgrade
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/apt-daily-upgrade.service.d/10-labapp-refresh-first.conf
+    content: |
+      [Unit]
+      Requires=apt-daily.service
+      After=apt-daily.service
+    owner: root
+    group: root
+    mode: '0644'
+  register: labapp_apt_refresh_override
+
+- name: Load the unattended-upgrade override
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: labapp_apt_refresh_override.changed
+
 - name: Configure the ordinary student account
   ansible.builtin.user:
     name: ubuntu
