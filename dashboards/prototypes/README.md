@@ -1,0 +1,10 @@
+# Grafana dashboard prototypes
+
+These JSON dashboards are independent review artifacts. The release manifest does not reference them, so the appliance does not install them. Import them only into a disposable Grafana instance while evaluating [dashboard research #607](https://github.com/afewell-hh/labapp/issues/607).
+
+- `fabric-triage.json` asks which **reporting** switch, BGP neighbor, or interface needs inspection. It is topology independent. It has no expected-switch inventory; missing telemetry cannot be counted as healthy.
+- `vaidc-attachment-observation.json` uses the four server-facing ports from the R1 `course-wiring.yaml` for server-01 and server-05. It is tied to Fabric 0.96.4 and must be checked against live `Connection` objects and metric labels before use in a course.
+
+Both dashboards use the Grafana `Prometheus` datasource variable and an `env` selector. They intentionally have no utilization thresholds or error/discard rates: the saved R1 evidence establishes metric presence for inbound utilization and BGP state, but not the value ranges or reset behavior needed to set correct thresholds and rates. A dashboard cannot establish VPC attachment acceptance or forwarding; use the Fabric API and a traffic test for those checks. The VAIDC view labels the four expected port pairs and does not create synthetic traffic or change the VM.
+
+For a disposable test: import a JSON file in Grafana, select the Prometheus datasource and environment, confirm each query's labels and units against actual samples, then compare the panels with `kubectl` and a bounded traffic test. Keep the six shipped course dashboard UIDs untouched until a separate course and image release review.
