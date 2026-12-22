@@ -211,6 +211,45 @@
       "description": "Current state for the four exact hostname/interface pairs; source wiring must be checked against live Connection objects.",
       "fieldConfig": {
         "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Unset"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Up"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "Down"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "Testing"
+                },
+                "4": {
+                  "index": 4,
+                  "text": "Unknown"
+                },
+                "5": {
+                  "index": 5,
+                  "text": "Dormant"
+                },
+                "6": {
+                  "index": 6,
+                  "text": "Not Present"
+                },
+                "7": {
+                  "index": 7,
+                  "text": "Lower Layer Down"
+                }
+              },
+              "type": "value"
+            }
+          ],
           "unit": "short"
         },
         "overrides": []
@@ -267,6 +306,41 @@
       "description": "Current BGP neighbor states for the four leaves; state 6 is Established. Missing series are not expected inventory.",
       "fieldConfig": {
         "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Unset"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Idle"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "Connect"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "Active"
+                },
+                "4": {
+                  "index": 4,
+                  "text": "OpenSent"
+                },
+                "5": {
+                  "index": 5,
+                  "text": "OpenConfirm"
+                },
+                "6": {
+                  "index": 6,
+                  "text": "Established"
+                }
+              },
+              "type": "value"
+            }
+          ],
           "unit": "short"
         },
         "overrides": []
@@ -415,6 +489,45 @@
       "description": "Range query for the four physical server-facing ports. State 1 is Up. An attachment change need not change physical link state.",
       "fieldConfig": {
         "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Unset"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Up"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "Down"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "Testing"
+                },
+                "4": {
+                  "index": 4,
+                  "text": "Unknown"
+                },
+                "5": {
+                  "index": 5,
+                  "text": "Dormant"
+                },
+                "6": {
+                  "index": 6,
+                  "text": "Not Present"
+                },
+                "7": {
+                  "index": 7,
+                  "text": "Lower Layer Down"
+                }
+              },
+              "type": "value"
+            }
+          ],
           "unit": "short"
         },
         "overrides": []
@@ -461,6 +574,41 @@
       "description": "Range query for BGP state on leaf-01 through leaf-04. State 6 is Established. This is context, not attachment proof.",
       "fieldConfig": {
         "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Unset"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Idle"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "Connect"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "Active"
+                },
+                "4": {
+                  "index": 4,
+                  "text": "OpenSent"
+                },
+                "5": {
+                  "index": 5,
+                  "text": "OpenConfirm"
+                },
+                "6": {
+                  "index": 6,
+                  "text": "Established"
+                }
+              },
+              "type": "value"
+            }
+          ],
           "unit": "short"
         },
         "overrides": []

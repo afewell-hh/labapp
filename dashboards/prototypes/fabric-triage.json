@@ -259,6 +259,41 @@
       "description": "Current non-Established neighbor state by hostname, VRF and neighbor. No data here means none are currently reported; compare with observed-neighbor count because missing series are not included.",
       "fieldConfig": {
         "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Unset"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Idle"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "Connect"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "Active"
+                },
+                "4": {
+                  "index": 4,
+                  "text": "OpenSent"
+                },
+                "5": {
+                  "index": 5,
+                  "text": "OpenConfirm"
+                },
+                "6": {
+                  "index": 6,
+                  "text": "Established"
+                }
+              },
+              "type": "value"
+            }
+          ],
           "unit": "short"
         },
         "overrides": []
@@ -315,6 +350,45 @@
       "description": "Correlates admin and operational state on the same switch and interface. Unconnected virtual ports can appear here; compare with the expected Connection wiring before treating a row as a fault.",
       "fieldConfig": {
         "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Unset"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Up"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "Down"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "Testing"
+                },
+                "4": {
+                  "index": 4,
+                  "text": "Unknown"
+                },
+                "5": {
+                  "index": 5,
+                  "text": "Dormant"
+                },
+                "6": {
+                  "index": 6,
+                  "text": "Not Present"
+                },
+                "7": {
+                  "index": 7,
+                  "text": "Lower Layer Down"
+                }
+              },
+              "type": "value"
+            }
+          ],
           "unit": "short"
         },
         "overrides": []
@@ -337,14 +411,14 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "(fabric_agent_interface_admin_status == 1) and on (hostname, interface) (fabric_agent_interface_oper_status != 1)",
+          "expr": "(fabric_agent_interface_oper_status != 1) and on (hostname, interface) (fabric_agent_interface_admin_status == 1)",
           "format": "table",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "Admin-up, oper-down (inspect wiring)",
+      "title": "Admin-up, not operational (inspect wiring)",
       "transformations": [
         {
           "id": "organize",
@@ -368,7 +442,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Source-defined per-interface bits/s gauge. Verify actual R1 values and exclude management/virtual interfaces during review; no utilization threshold is set.",
+      "description": "Top ten series are selected independently at each sample, so more than ten distinct interfaces can appear over the range. Source-defined per-interface bits/s gauge; exclude management/virtual interfaces during review.",
       "fieldConfig": {
         "defaults": {
           "unit": "bps"
@@ -406,7 +480,7 @@
           "refId": "A"
         }
       ],
-      "title": "Top inbound throughput (bits/s)",
+      "title": "Top inbound throughput per sample (bits/s)",
       "type": "timeseries"
     },
     {
@@ -414,7 +488,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Source-defined per-interface bits/s gauge. Verify actual R1 values and exclude management/virtual interfaces during review; no utilization threshold is set.",
+      "description": "Top ten series are selected independently at each sample, so more than ten distinct interfaces can appear over the range. Source-defined per-interface bits/s gauge; exclude management/virtual interfaces during review.",
       "fieldConfig": {
         "defaults": {
           "unit": "bps"
@@ -452,7 +526,7 @@
           "refId": "A"
         }
       ],
-      "title": "Top outbound throughput (bits/s)",
+      "title": "Top outbound throughput per sample (bits/s)",
       "type": "timeseries"
     }
   ],
