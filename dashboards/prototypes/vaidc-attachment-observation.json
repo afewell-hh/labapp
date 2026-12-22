@@ -1,0 +1,727 @@
+{
+  "description": "R1-specific course prototype for four exact server-facing ports; use Kubernetes and traffic evidence for acceptance.",
+  "editable": true,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": true,
+      "title": "BGP detail",
+      "tooltip": "Open the shipped course dashboard",
+      "type": "link",
+      "url": "/d/ab831ceb-cf5c-474a-b7e9-83dcd075c218"
+    },
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": true,
+      "title": "Interface detail",
+      "tooltip": "Open the shipped course dashboard",
+      "type": "link",
+      "url": "/d/a5e5b12d-b340-4753-8f83-af8d54304822"
+    },
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": true,
+      "title": "Fabric logs",
+      "tooltip": "Open the shipped course dashboard",
+      "type": "link",
+      "url": "/d/c42a51e5-86a8-42a0-b1c9-d1304ae655bv?var-node=${node:percentencode}"
+    }
+  ],
+  "panels": [
+    {
+      "description": "Scope and lab instructions",
+      "gridPos": {
+        "h": 5,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "content": "**Prototype for the R1 VAIDC wiring (Fabric 0.96.4).** `server-01` uses leaf-01/E1/5 and leaf-02/E1/5; `server-05` uses leaf-03/E1/1 and leaf-04/E1/1. Confirm the live `Connection` objects before an exercise. Capture the Git/Argo action time, then inspect a 15-minute interval. The node and interface selectors set context for the detail links. A VPC attachment need not change physical link or BGP state; background traffic is not attachment proof. **This view does not prove that a VPC attachment was accepted or that server traffic forwards.** Check `kubectl get vpcattachments`, Agent convergence, and a real server gateway ping.",
+        "mode": "markdown"
+      },
+      "title": "Lesson boundary",
+      "transparent": false,
+      "type": "text"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Expected count is four only for the pinned R1 course wiring. This counts current operational-state series, not Up ports.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 0,
+        "y": 5
+      },
+      "id": 2,
+      "options": {
+        "colorMode": "none",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "count(fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-04\",interface=\"E1/1\"})",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Server-facing ports reporting",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Number of the four pinned ports with operational state 1. Requires all four series to be present to compare with expected four.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 8,
+        "y": 5
+      },
+      "id": 3,
+      "options": {
+        "colorMode": "none",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum((fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-04\",interface=\"E1/1\"}) == bool 1)",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Server-facing ports operational",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Current Established count on leaf-01 through leaf-04; this does not include the spines or leaf-05 and has no expected-neighbor denominator.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
+        "y": 5
+      },
+      "id": 4,
+      "options": {
+        "colorMode": "none",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(fabric_agent_bgp_neighbor_session_state{labapp_release=\"r1\",hostname=~\"leaf-0[1-4]\"} == bool 6)",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "BGP Established on relevant leaves",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Current state for the four exact hostname/interface pairs; source wiring must be checked against live Connection objects.",
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Unset"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Up"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "Down"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "Testing"
+                },
+                "4": {
+                  "index": 4,
+                  "text": "Unknown"
+                },
+                "5": {
+                  "index": 5,
+                  "text": "Dormant"
+                },
+                "6": {
+                  "index": 6,
+                  "text": "Not Present"
+                },
+                "7": {
+                  "index": 7,
+                  "text": "Lower Layer Down"
+                }
+              },
+              "type": "value"
+            }
+          ],
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "id": 5,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-04\",interface=\"E1/1\"}",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Exact port operational state",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "labapp_release": true
+            },
+            "indexByName": {},
+            "renameByName": {}
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Current BGP neighbor states for the four leaves; state 6 is Established. Missing series are not expected inventory.",
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Unset"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Idle"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "Connect"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "Active"
+                },
+                "4": {
+                  "index": 4,
+                  "text": "OpenSent"
+                },
+                "5": {
+                  "index": 5,
+                  "text": "OpenConfirm"
+                },
+                "6": {
+                  "index": 6,
+                  "text": "Established"
+                }
+              },
+              "type": "value"
+            }
+          ],
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
+      "id": 6,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "fabric_agent_bgp_neighbor_session_state{labapp_release=\"r1\",hostname=~\"leaf-0[1-4]\"}",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "BGP neighbor state on relevant leaves",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "labapp_release": true
+            },
+            "indexByName": {},
+            "renameByName": {}
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Per-port input rate during the lesson. A nonzero rate does not prove the student VPC forwards.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "fabric_agent_interface_in_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_in_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_in_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_in_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-04\",interface=\"E1/1\"}",
+          "instant": false,
+          "legendFormat": "{{hostname}} {{interface}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Four port inbound traffic (bits/s)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Per-port output rate during the lesson. Compare with the recorded apply time and test traffic, not a fabricated annotation.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "id": 8,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "fabric_agent_interface_out_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_out_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_out_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_out_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-04\",interface=\"E1/1\"}",
+          "instant": false,
+          "legendFormat": "{{hostname}} {{interface}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Four port outbound traffic (bits/s)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Range query for the four physical server-facing ports. State 1 is Up. An attachment change need not change physical link state.",
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Unset"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Up"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "Down"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "Testing"
+                },
+                "4": {
+                  "index": 4,
+                  "text": "Unknown"
+                },
+                "5": {
+                  "index": 5,
+                  "text": "Dormant"
+                },
+                "6": {
+                  "index": 6,
+                  "text": "Not Present"
+                },
+                "7": {
+                  "index": 7,
+                  "text": "Lower Layer Down"
+                }
+              },
+              "type": "value"
+            }
+          ],
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "id": 9,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-04\",interface=\"E1/1\"}",
+          "instant": false,
+          "legendFormat": "{{hostname}} {{interface}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Four port operational history",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Range query for BGP state on leaf-01 through leaf-04. State 6 is Established. This is context, not attachment proof.",
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Unset"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Idle"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "Connect"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "Active"
+                },
+                "4": {
+                  "index": 4,
+                  "text": "OpenSent"
+                },
+                "5": {
+                  "index": 5,
+                  "text": "OpenConfirm"
+                },
+                "6": {
+                  "index": 6,
+                  "text": "Established"
+                }
+              },
+              "type": "value"
+            }
+          ],
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "id": 10,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "fabric_agent_bgp_neighbor_session_state{labapp_release=\"r1\",hostname=~\"leaf-0[1-4]\"}",
+          "instant": false,
+          "legendFormat": "{{hostname}} {{vrf}} {{neighbor}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Relevant-leaf BGP history",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "1m",
+  "schemaVersion": 42,
+  "tags": [
+    "Hedgehog",
+    "PROTOTYPE"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "selected": true,
+          "text": "Prometheus",
+          "value": "prometheus"
+        },
+        "hide": 0,
+        "label": "Datasource",
+        "name": "datasource",
+        "query": "prometheus",
+        "refresh": 1,
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "current": {
+          "text": "leaf-01",
+          "value": "leaf-01"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(fabric_agent_interface_in_utilization, hostname)",
+        "hide": 0,
+        "label": "Node",
+        "name": "node",
+        "query": {
+          "query": "label_values(fabric_agent_interface_in_utilization, hostname)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 1,
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {
+          "text": "E1/5",
+          "value": "E1/5"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(fabric_agent_interface_in_utilization{hostname=\"$node\"}, interface)",
+        "hide": 0,
+        "label": "Interface",
+        "name": "interface",
+        "query": {
+          "query": "label_values(fabric_agent_interface_in_utilization{hostname=\"$node\"}, interface)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 1,
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "title": "PROTOTYPE: VAIDC Attachment Observation",
+  "uid": "hh-proto-vaidc-attachment",
+  "version": 1
+}
