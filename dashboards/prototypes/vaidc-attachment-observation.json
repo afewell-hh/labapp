@@ -38,7 +38,7 @@
       "title": "Fabric logs",
       "tooltip": "Open the shipped course dashboard",
       "type": "link",
-      "url": "/d/c42a51e5-86a8-42a0-b1c9-d1304ae655bv?var-env=${env:percentencode}&var-node=${node:percentencode}"
+      "url": "/d/c42a51e5-86a8-42a0-b1c9-d1304ae655bv?var-node=${node:percentencode}"
     }
   ],
   "panels": [
@@ -97,7 +97,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "count(fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-04\",interface=\"E1/1\"})",
+          "expr": "count(fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-04\",interface=\"E1/1\"})",
           "format": "table",
           "instant": true,
           "range": false,
@@ -145,7 +145,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum((fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-04\",interface=\"E1/1\"}) == bool 1)",
+          "expr": "sum((fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-04\",interface=\"E1/1\"}) == bool 1)",
           "format": "table",
           "instant": true,
           "range": false,
@@ -193,7 +193,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(fabric_agent_bgp_neighbor_session_state{env=\"$env\",hostname=~\"leaf-0[1-4]\"} == bool 6)",
+          "expr": "sum(fabric_agent_bgp_neighbor_session_state{labapp_release=\"r1\",hostname=~\"leaf-0[1-4]\"} == bool 6)",
           "format": "table",
           "instant": true,
           "range": false,
@@ -233,7 +233,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-04\",interface=\"E1/1\"}",
+          "expr": "fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-04\",interface=\"E1/1\"}",
           "format": "table",
           "instant": true,
           "range": false,
@@ -241,6 +241,22 @@
         }
       ],
       "title": "Exact port operational state",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "labapp_release": true
+            },
+            "indexByName": {},
+            "renameByName": {}
+          }
+        }
+      ],
       "type": "table"
     },
     {
@@ -273,7 +289,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "fabric_agent_bgp_neighbor_session_state{env=\"$env\",hostname=~\"leaf-0[1-4]\"}",
+          "expr": "fabric_agent_bgp_neighbor_session_state{labapp_release=\"r1\",hostname=~\"leaf-0[1-4]\"}",
           "format": "table",
           "instant": true,
           "range": false,
@@ -281,6 +297,22 @@
         }
       ],
       "title": "BGP neighbor state on relevant leaves",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "labapp_release": true
+            },
+            "indexByName": {},
+            "renameByName": {}
+          }
+        }
+      ],
       "type": "table"
     },
     {
@@ -319,7 +351,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "fabric_agent_interface_in_bits_per_second{env=\"$env\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_in_bits_per_second{env=\"$env\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_in_bits_per_second{env=\"$env\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_in_bits_per_second{env=\"$env\",hostname=\"leaf-04\",interface=\"E1/1\"}",
+          "expr": "fabric_agent_interface_in_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_in_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_in_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_in_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-04\",interface=\"E1/1\"}",
           "instant": false,
           "legendFormat": "{{hostname}} {{interface}}",
           "range": true,
@@ -365,7 +397,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "fabric_agent_interface_out_bits_per_second{env=\"$env\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_out_bits_per_second{env=\"$env\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_out_bits_per_second{env=\"$env\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_out_bits_per_second{env=\"$env\",hostname=\"leaf-04\",interface=\"E1/1\"}",
+          "expr": "fabric_agent_interface_out_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_out_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_out_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_out_bits_per_second{labapp_release=\"r1\",hostname=\"leaf-04\",interface=\"E1/1\"}",
           "instant": false,
           "legendFormat": "{{hostname}} {{interface}}",
           "range": true,
@@ -411,7 +443,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-04\",interface=\"E1/1\"}",
+          "expr": "fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{labapp_release=\"r1\",hostname=\"leaf-04\",interface=\"E1/1\"}",
           "instant": false,
           "legendFormat": "{{hostname}} {{interface}}",
           "range": true,
@@ -457,7 +489,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "fabric_agent_bgp_neighbor_session_state{env=\"$env\",hostname=~\"leaf-0[1-4]\"}",
+          "expr": "fabric_agent_bgp_neighbor_session_state{labapp_release=\"r1\",hostname=~\"leaf-0[1-4]\"}",
           "instant": false,
           "legendFormat": "{{hostname}} {{vrf}} {{neighbor}}",
           "range": true,
@@ -491,36 +523,20 @@
         "type": "datasource"
       },
       {
-        "current": {},
+        "current": {
+          "text": "leaf-01",
+          "value": "leaf-01"
+        },
         "datasource": {
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(env)",
-        "hide": 0,
-        "label": "Env",
-        "name": "env",
-        "query": {
-          "query": "label_values(env)",
-          "refId": "PrometheusVariableQueryEditor-VariableQuery"
-        },
-        "refresh": 1,
-        "skipUrlSync": false,
-        "sort": 1,
-        "type": "query"
-      },
-      {
-        "current": {},
-        "datasource": {
-          "type": "prometheus",
-          "uid": "${datasource}"
-        },
-        "definition": "label_values(fabric_agent_interface_in_utilization{env=\"$env\"}, hostname)",
+        "definition": "label_values(fabric_agent_interface_in_utilization, hostname)",
         "hide": 0,
         "label": "Node",
         "name": "node",
         "query": {
-          "query": "label_values(fabric_agent_interface_in_utilization{env=\"$env\"}, hostname)",
+          "query": "label_values(fabric_agent_interface_in_utilization, hostname)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,
@@ -529,17 +545,20 @@
         "type": "query"
       },
       {
-        "current": {},
+        "current": {
+          "text": "E1/5",
+          "value": "E1/5"
+        },
         "datasource": {
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(fabric_agent_interface_in_utilization{env=\"$env\",hostname=\"$node\"}, interface)",
+        "definition": "label_values(fabric_agent_interface_in_utilization{hostname=\"$node\"}, interface)",
         "hide": 0,
         "label": "Interface",
         "name": "interface",
         "query": {
-          "query": "label_values(fabric_agent_interface_in_utilization{env=\"$env\",hostname=\"$node\"}, interface)",
+          "query": "label_values(fabric_agent_interface_in_utilization{hostname=\"$node\"}, interface)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,

@@ -38,7 +38,7 @@
       "title": "Fabric logs",
       "tooltip": "Open the shipped course dashboard",
       "type": "link",
-      "url": "/d/c42a51e5-86a8-42a0-b1c9-d1304ae655bv?var-env=${env:percentencode}&var-node=${node:percentencode}"
+      "url": "/d/c42a51e5-86a8-42a0-b1c9-d1304ae655bv?var-node=${node:percentencode}"
     }
   ],
   "panels": [
@@ -52,7 +52,7 @@
       },
       "id": 1,
       "options": {
-        "content": "**Prototype \u2014 reporting fabric only.** This view shows switches that currently emit metrics; it does not know the expected switch inventory. A missing switch or neighbor can disappear from the count. Zero means observed failure; No data means no matching observations. Use the Fabric API and traffic tests for configuration and forwarding. Select the environment above; the node and interface selectors set context for the detail links, while the overview stays fleet-wide. Start with the last 30 minutes after boot.",
+        "content": "**Prototype \u2014 one fabric per Prometheus datasource.** This view shows switches that currently emit metrics; it does not know the expected switch inventory or distinguish two fabrics with the same hostname in one datasource. A missing switch or neighbor can disappear from the count. Zero means observed failure; No data means no matching observations. Use the Fabric API and traffic tests for configuration and forwarding. Select the datasource above; node and interface set context for detail links, while the overview stays fleet-wide. Start with the last 30 minutes after boot.",
         "mode": "markdown"
       },
       "title": "Read this first",
@@ -97,7 +97,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "count(count by (hostname) (fabric_agent_interface_in_utilization{env=\"$env\"}))",
+          "expr": "count(count by (hostname) (fabric_agent_interface_in_utilization))",
           "format": "table",
           "instant": true,
           "range": false,
@@ -145,7 +145,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "count(fabric_agent_bgp_neighbor_session_state{env=\"$env\"})",
+          "expr": "count(fabric_agent_bgp_neighbor_session_state)",
           "format": "table",
           "instant": true,
           "range": false,
@@ -193,7 +193,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(fabric_agent_bgp_neighbor_session_state{env=\"$env\"} == bool 6)",
+          "expr": "sum(fabric_agent_bgp_neighbor_session_state == bool 6)",
           "format": "table",
           "instant": true,
           "range": false,
@@ -241,7 +241,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "max(time() - timestamp(fabric_agent_interface_in_utilization{env=\"$env\"}))",
+          "expr": "max(time() - timestamp(fabric_agent_interface_in_utilization))",
           "format": "table",
           "instant": true,
           "range": false,
@@ -256,7 +256,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Current non-Established neighbor state by hostname, VRF and neighbor. Absence does not mean every expected neighbor is present.",
+      "description": "Current non-Established neighbor state by hostname, VRF and neighbor. No data here means none are currently reported; compare with observed-neighbor count because missing series are not included.",
       "fieldConfig": {
         "defaults": {
           "unit": "short"
@@ -281,7 +281,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "fabric_agent_bgp_neighbor_session_state{env=\"$env\"} != 6",
+          "expr": "fabric_agent_bgp_neighbor_session_state != 6",
           "format": "table",
           "instant": true,
           "range": false,
@@ -289,6 +289,22 @@
         }
       ],
       "title": "Neighbors not Established",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "labapp_release": true
+            },
+            "indexByName": {},
+            "renameByName": {}
+          }
+        }
+      ],
       "type": "table"
     },
     {
@@ -296,7 +312,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Correlates admin and operational state on the same environment, switch and interface. The source defines both; live label matching must be confirmed before promotion.",
+      "description": "Correlates admin and operational state on the same switch and interface. Unconnected virtual ports can appear here; compare with the expected Connection wiring before treating a row as a fault.",
       "fieldConfig": {
         "defaults": {
           "unit": "short"
@@ -321,14 +337,30 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "(fabric_agent_interface_admin_status{env=\"$env\"} == 1) and on (env, hostname, interface) (fabric_agent_interface_oper_status{env=\"$env\"} != 1)",
+          "expr": "(fabric_agent_interface_admin_status == 1) and on (hostname, interface) (fabric_agent_interface_oper_status != 1)",
           "format": "table",
           "instant": true,
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "Admin-up interfaces that are not operational",
+      "title": "Admin-up, oper-down (inspect wiring)",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "labapp_release": true
+            },
+            "indexByName": {},
+            "renameByName": {}
+          }
+        }
+      ],
       "type": "table"
     },
     {
@@ -367,7 +399,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "topk(10, fabric_agent_interface_in_bits_per_second{env=\"$env\"})",
+          "expr": "topk(10, fabric_agent_interface_in_bits_per_second)",
           "instant": false,
           "legendFormat": "{{hostname}} {{interface}}",
           "range": true,
@@ -413,7 +445,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "topk(10, fabric_agent_interface_out_bits_per_second{env=\"$env\"})",
+          "expr": "topk(10, fabric_agent_interface_out_bits_per_second)",
           "instant": false,
           "legendFormat": "{{hostname}} {{interface}}",
           "range": true,
@@ -452,31 +484,12 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(env)",
-        "hide": 0,
-        "label": "Env",
-        "name": "env",
-        "query": {
-          "query": "label_values(env)",
-          "refId": "PrometheusVariableQueryEditor-VariableQuery"
-        },
-        "refresh": 1,
-        "skipUrlSync": false,
-        "sort": 1,
-        "type": "query"
-      },
-      {
-        "current": {},
-        "datasource": {
-          "type": "prometheus",
-          "uid": "${datasource}"
-        },
-        "definition": "label_values(fabric_agent_interface_in_utilization{env=\"$env\"}, hostname)",
+        "definition": "label_values(fabric_agent_interface_in_utilization, hostname)",
         "hide": 0,
         "label": "Node",
         "name": "node",
         "query": {
-          "query": "label_values(fabric_agent_interface_in_utilization{env=\"$env\"}, hostname)",
+          "query": "label_values(fabric_agent_interface_in_utilization, hostname)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,
@@ -490,12 +503,12 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(fabric_agent_interface_in_utilization{env=\"$env\",hostname=\"$node\"}, interface)",
+        "definition": "label_values(fabric_agent_interface_in_utilization{hostname=\"$node\"}, interface)",
         "hide": 0,
         "label": "Interface",
         "name": "interface",
         "query": {
-          "query": "label_values(fabric_agent_interface_in_utilization{env=\"$env\",hostname=\"$node\"}, interface)",
+          "query": "label_values(fabric_agent_interface_in_utilization{hostname=\"$node\"}, interface)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,
