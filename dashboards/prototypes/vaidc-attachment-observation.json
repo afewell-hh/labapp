@@ -31,14 +31,14 @@
     {
       "asDropdown": false,
       "icon": "external link",
-      "includeVars": true,
+      "includeVars": false,
       "keepTime": true,
       "tags": [],
       "targetBlank": true,
       "title": "Fabric logs",
       "tooltip": "Open the shipped course dashboard",
       "type": "link",
-      "url": "/d/c42a51e5-86a8-42a0-b1c9-d1304ae655bv"
+      "url": "/d/c42a51e5-86a8-42a0-b1c9-d1304ae655bv?var-env=${env:percentencode}&var-node=${node:percentencode}"
     }
   ],
   "panels": [
