@@ -3,6 +3,44 @@
   "editable": true,
   "graphTooltip": 1,
   "id": null,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": true,
+      "title": "BGP detail",
+      "tooltip": "Open the shipped course dashboard",
+      "type": "link",
+      "url": "/d/ab831ceb-cf5c-474a-b7e9-83dcd075c218"
+    },
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": true,
+      "title": "Interface detail",
+      "tooltip": "Open the shipped course dashboard",
+      "type": "link",
+      "url": "/d/a5e5b12d-b340-4753-8f83-af8d54304822"
+    },
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": true,
+      "title": "Fabric logs",
+      "tooltip": "Open the shipped course dashboard",
+      "type": "link",
+      "url": "/d/c42a51e5-86a8-42a0-b1c9-d1304ae655bv"
+    }
+  ],
   "panels": [
     {
       "description": "Scope and evidence limits",
@@ -14,7 +52,7 @@
       },
       "id": 1,
       "options": {
-        "content": "**Prototype \u2014 reporting fabric only.** This view shows switches that currently emit metrics; it does not know the expected switch inventory. A missing switch or neighbor can disappear from the count. A zero, empty or stale panel does not prove health. Use the Fabric API and traffic tests for configuration and forwarding. Select the environment above; start with the last 30 minutes after boot.",
+        "content": "**Prototype \u2014 reporting fabric only.** This view shows switches that currently emit metrics; it does not know the expected switch inventory. A missing switch or neighbor can disappear from the count. Zero means observed failure; No data means no matching observations. Use the Fabric API and traffic tests for configuration and forwarding. Select the environment above; the node and interface selectors set context for the detail links, while the overview stays fleet-wide. Start with the last 30 minutes after boot.",
         "mode": "markdown"
       },
       "title": "Read this first",
@@ -41,7 +79,7 @@
       },
       "id": 2,
       "options": {
-        "colorMode": "value",
+        "colorMode": "none",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -89,7 +127,7 @@
       },
       "id": 3,
       "options": {
-        "colorMode": "value",
+        "colorMode": "none",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -137,7 +175,7 @@
       },
       "id": 4,
       "options": {
-        "colorMode": "value",
+        "colorMode": "none",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -155,7 +193,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "count(fabric_agent_bgp_neighbor_session_state{env=\"$env\"} == 6)",
+          "expr": "sum(fabric_agent_bgp_neighbor_session_state{env=\"$env\"} == bool 6)",
           "format": "table",
           "instant": true,
           "range": false,
@@ -185,7 +223,7 @@
       },
       "id": 5,
       "options": {
-        "colorMode": "value",
+        "colorMode": "none",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -414,11 +452,50 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
+        "definition": "label_values(env)",
         "hide": 0,
         "label": "Env",
         "name": "env",
         "query": {
-          "query": "label_values(fabric_agent_bgp_neighbor_session_state, env)",
+          "query": "label_values(env)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 1,
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(fabric_agent_interface_in_utilization{env=\"$env\"}, hostname)",
+        "hide": 0,
+        "label": "Node",
+        "name": "node",
+        "query": {
+          "query": "label_values(fabric_agent_interface_in_utilization{env=\"$env\"}, hostname)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 1,
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(fabric_agent_interface_in_utilization{env=\"$env\",hostname=\"$node\"}, interface)",
+        "hide": 0,
+        "label": "Interface",
+        "name": "interface",
+        "query": {
+          "query": "label_values(fabric_agent_interface_in_utilization{env=\"$env\",hostname=\"$node\"}, interface)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,

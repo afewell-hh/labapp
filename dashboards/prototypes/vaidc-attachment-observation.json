@@ -3,6 +3,44 @@
   "editable": true,
   "graphTooltip": 1,
   "id": null,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": true,
+      "title": "BGP detail",
+      "tooltip": "Open the shipped course dashboard",
+      "type": "link",
+      "url": "/d/ab831ceb-cf5c-474a-b7e9-83dcd075c218"
+    },
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": true,
+      "title": "Interface detail",
+      "tooltip": "Open the shipped course dashboard",
+      "type": "link",
+      "url": "/d/a5e5b12d-b340-4753-8f83-af8d54304822"
+    },
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": true,
+      "title": "Fabric logs",
+      "tooltip": "Open the shipped course dashboard",
+      "type": "link",
+      "url": "/d/c42a51e5-86a8-42a0-b1c9-d1304ae655bv"
+    }
+  ],
   "panels": [
     {
       "description": "Scope and lab instructions",
@@ -14,7 +52,7 @@
       },
       "id": 1,
       "options": {
-        "content": "**Prototype for the R1 VAIDC wiring (Fabric 0.96.4).** `server-01` uses leaf-01/E1/5 and leaf-02/E1/5; `server-05` uses leaf-03/E1/1 and leaf-04/E1/1. Confirm the live `Connection` objects before an exercise. Capture the Git/Argo action time, then inspect a 15-minute interval. **This view does not prove that a VPC attachment was accepted or that server traffic forwards.** Check `kubectl get vpcattachments`, Agent convergence, and a real server gateway ping.",
+        "content": "**Prototype for the R1 VAIDC wiring (Fabric 0.96.4).** `server-01` uses leaf-01/E1/5 and leaf-02/E1/5; `server-05` uses leaf-03/E1/1 and leaf-04/E1/1. Confirm the live `Connection` objects before an exercise. Capture the Git/Argo action time, then inspect a 15-minute interval. The node and interface selectors set context for the detail links. A VPC attachment need not change physical link or BGP state; background traffic is not attachment proof. **This view does not prove that a VPC attachment was accepted or that server traffic forwards.** Check `kubectl get vpcattachments`, Agent convergence, and a real server gateway ping.",
         "mode": "markdown"
       },
       "title": "Lesson boundary",
@@ -41,7 +79,7 @@
       },
       "id": 2,
       "options": {
-        "colorMode": "value",
+        "colorMode": "none",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -89,7 +127,7 @@
       },
       "id": 3,
       "options": {
-        "colorMode": "value",
+        "colorMode": "none",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -107,7 +145,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "count((fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-04\",interface=\"E1/1\"}) == 1)",
+          "expr": "sum((fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-04\",interface=\"E1/1\"}) == bool 1)",
           "format": "table",
           "instant": true,
           "range": false,
@@ -137,7 +175,7 @@
       },
       "id": 4,
       "options": {
-        "colorMode": "value",
+        "colorMode": "none",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -155,7 +193,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "count(fabric_agent_bgp_neighbor_session_state{env=\"$env\",hostname=~\"leaf-0[1-4]\"} == 6)",
+          "expr": "sum(fabric_agent_bgp_neighbor_session_state{env=\"$env\",hostname=~\"leaf-0[1-4]\"} == bool 6)",
           "format": "table",
           "instant": true,
           "range": false,
@@ -336,6 +374,98 @@
       ],
       "title": "Four port outbound traffic (bits/s)",
       "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Range query for the four physical server-facing ports. State 1 is Up. An attachment change need not change physical link state.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "id": 9,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-01\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-02\",interface=\"E1/5\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-03\",interface=\"E1/1\"} or fabric_agent_interface_oper_status{env=\"$env\",hostname=\"leaf-04\",interface=\"E1/1\"}",
+          "instant": false,
+          "legendFormat": "{{hostname}} {{interface}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Four port operational history",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Range query for BGP state on leaf-01 through leaf-04. State 6 is Established. This is context, not attachment proof.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "id": 10,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "fabric_agent_bgp_neighbor_session_state{env=\"$env\",hostname=~\"leaf-0[1-4]\"}",
+          "instant": false,
+          "legendFormat": "{{hostname}} {{vrf}} {{neighbor}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Relevant-leaf BGP history",
+      "type": "timeseries"
     }
   ],
   "refresh": "1m",
@@ -366,11 +496,50 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
+        "definition": "label_values(env)",
         "hide": 0,
         "label": "Env",
         "name": "env",
         "query": {
-          "query": "label_values(fabric_agent_bgp_neighbor_session_state, env)",
+          "query": "label_values(env)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 1,
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(fabric_agent_interface_in_utilization{env=\"$env\"}, hostname)",
+        "hide": 0,
+        "label": "Node",
+        "name": "node",
+        "query": {
+          "query": "label_values(fabric_agent_interface_in_utilization{env=\"$env\"}, hostname)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 1,
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(fabric_agent_interface_in_utilization{env=\"$env\",hostname=\"$node\"}, interface)",
+        "hide": 0,
+        "label": "Interface",
+        "name": "interface",
+        "query": {
+          "query": "label_values(fabric_agent_interface_in_utilization{env=\"$env\",hostname=\"$node\"}, interface)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,
